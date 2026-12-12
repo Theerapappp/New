@@ -559,7 +559,7 @@ export const LoginModal: React.FC = () => {
                       <input
                         type="text"
                         className="form-input-light"
-                        placeholder="13 หลัก"
+                        placeholder="เช่น 6704062630012"
                         inputMode="numeric"
                         pattern="[0-9]{13}"
                         value={registerForm.studentId}
@@ -625,7 +625,7 @@ export const LoginModal: React.FC = () => {
                       <input
                         type="email"
                         className="form-input-light"
-                        placeholder="อีเมล มจพ."
+                        placeholder="s...@email.kmutnb.ac.th"
                         value={registerForm.email}
                         onChange={(e) => setRegisterForm({ ...registerForm, email: e.target.value.trim() })}
                         required
@@ -636,14 +636,14 @@ export const LoginModal: React.FC = () => {
                   <div className="login-register-grid">
                     <div className="form-group">
                       <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--navy-800)', marginBottom: 4, display: 'block' }}>
-                        ตั้งรหัสผ่าน (อย่างน้อย 6 ตัว) <span style={{ color: 'red' }}>*</span>
+                        ตั้งรหัสผ่าน <span style={{ color: 'red' }}>*</span>
                       </label>
                       <div style={{ position: 'relative' }}>
                         <input
                           type={showPassword ? 'text' : 'password'}
                           className="form-input-light"
                           style={{ paddingRight: 34 }}
-                          placeholder="อย่างน้อย 6 ตัว"
+                          placeholder="อย่างน้อย 6 ตัวอักษร"
                           value={registerForm.password}
                           onChange={(e) => setRegisterForm({ ...registerForm, password: e.target.value })}
                           minLength={6}
@@ -678,7 +678,7 @@ export const LoginModal: React.FC = () => {
                           type={showConfirmPassword ? 'text' : 'password'}
                           className="form-input-light"
                           style={{ paddingRight: 34 }}
-                          placeholder="ยืนยันรหัสผ่าน"
+                          placeholder="กรอกรหัสผ่านอีกครั้ง"
                           value={registerForm.confirmPassword}
                           onChange={(e) => setRegisterForm({ ...registerForm, confirmPassword: e.target.value })}
                           minLength={6}

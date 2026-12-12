@@ -308,8 +308,26 @@ export const Navbar: React.FC = () => {
             className="brand-logo-img"
           />
           <div className="brand-text">
-            <span className="brand-title">
-              {(isStaffMode && !isPreviewMode) ? 'ระบบจัดการเว็บไซต์และทุนการศึกษา (Staff Portal)' : 'ระบบทุนการศึกษา ภาควิชาคณิตศาสตร์'}
+            <span className="brand-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span>
+                {(isStaffMode && !isPreviewMode) ? 'ระบบจัดการเว็บไซต์และทุนการศึกษา (Staff Portal)' : 'ระบบทุนการศึกษา ภาควิชาคณิตศาสตร์'}
+              </span>
+              <span
+                style={{
+                  fontSize: '0.68rem',
+                  fontWeight: 600,
+                  padding: '2px 8px',
+                  borderRadius: 9999,
+                  background: '#ecfdf5',
+                  color: '#047857',
+                  border: '1px solid #a7f3d0',
+                  letterSpacing: '0.02em',
+                  lineHeight: 1.4,
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                beta 1.1
+              </span>
             </span>
             <span className="brand-subtitle">
               {(isStaffMode && !isPreviewMode) ? 'ภาควิชาคณิตศาสตร์ คณะวิทยาศาสตร์ประยุกต์ มจพ.' : 'คณะวิทยาศาสตร์ประยุกต์ มหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ'}
