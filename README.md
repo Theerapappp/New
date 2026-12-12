@@ -102,3 +102,4 @@ Edge Function [`daily-application-digest`](supabase/functions/daily-application-
 ภาควิชาคณิตศาสตร์ คณะวิทยาศาสตร์ประยุกต์  
 มหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ (มจพ.)
 # project
+# scholarship
