@@ -55,6 +55,17 @@ interface StoredStaffCredentials {
   passwordHash: string;
 }
 
+const getErrorMessage = (error: unknown): string => {
+  if (error instanceof Error) return error.message;
+  if (typeof error !== 'object' || error === null || !('message' in error)) return String(error);
+
+  const message = typeof error.message === 'string' ? error.message : String(error.message);
+  const code = 'code' in error && typeof error.code === 'string' ? ` (${error.code})` : '';
+  const details = 'details' in error && typeof error.details === 'string' ? ` — ${error.details}` : '';
+  const hint = 'hint' in error && typeof error.hint === 'string' ? ` — ${error.hint}` : '';
+  return `${message}${code}${details}${hint}`;
+};
+
 const DEFAULT_STAFF_EMAIL = 'math-scholarship@sci.kmutnb.ac.th';
 
 export type SupabaseConnectionStatus = 'connected' | 'demo' | 'error' | 'loading';
@@ -1407,11 +1418,16 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
     const isHideToggle = Object.keys(data).length === 1 && data.isHidden !== undefined;
     if (isSupabaseConfigured()) {
-      const saved = await scholarshipService.updateScholarship(id, data);
-      if (!saved) {
-        showToast(isHideToggle
-          ? 'ซ่อน/แสดงทุนไม่สำเร็จ ถ้ายังไม่เคยรัน ให้รัน supabase/scholarship_hidden.sql ใน Supabase'
-          : 'บันทึกข้อมูลทุนลงฐานข้อมูลไม่สำเร็จ นักศึกษาจะยังเห็นข้อมูลเดิม ถ้ายังไม่เคยรัน ให้รัน supabase/scholarship_programs_write_policy.sql ใน Supabase', 'error');
+      try {
+        await scholarshipService.updateScholarship(id, data);
+      } catch (err) {
+        const detail = getErrorMessage(err);
+        console.error('บันทึกข้อมูลทุนลง Supabase ไม่สำเร็จ:', err);
+        const isPermissionError = /row.level security|permission denied|\b42501\b|\brls\b/i.test(detail);
+        const followUp = isPermissionError
+          ? ' ตรวจสอบสิทธิ์ RLS และรัน supabase/scholarship_programs_write_policy.sql หากยังไม่ได้รัน'
+          : '';
+        showToast(`${isHideToggle ? 'ซ่อน/แสดงทุนไม่สำเร็จ' : 'บันทึกข้อมูลทุนลงฐานข้อมูลไม่สำเร็จ'}: ${detail}${followUp}`, 'error');
         return false;
       }
     }
@@ -1960,12 +1976,13 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setScholarships(prev => [newSch, ...prev]);
 
     if (isSupabaseConfigured()) {
-      scholarshipService.createScholarship(newSch).then(ok => {
-        if (ok) {
-          showToast(`เพิ่มประกาศทุน "${title}" บันทึกลง Supabase สำเร็จ`, 'success');
-        } else {
-          showToast(`เพิ่มประกาศทุน "${title}" ในเครื่องสำเร็จ`, 'success');
-        }
+      scholarshipService.createScholarship(newSch).then(databaseId => {
+        setScholarships(prev => prev.map(s => s.id === newSch.id ? { ...s, id: databaseId } : s));
+        showToast(`เพิ่มประกาศทุน "${title}" บันทึกลง Supabase สำเร็จ`, 'success');
+      }).catch(err => {
+        setScholarships(prev => prev.filter(s => s.id !== newSch.id));
+        console.error('เพิ่มข้อมูลทุนลง Supabase ไม่สำเร็จ:', err);
+        showToast(`เพิ่มข้อมูลทุนลงฐานข้อมูลไม่สำเร็จ: ${getErrorMessage(err)}`, 'error');
       });
     } else {
       showToast(`เพิ่มประกาศทุน "${title}" สำเร็จ`, 'success');

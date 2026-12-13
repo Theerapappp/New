@@ -118,8 +118,7 @@ const mapProgramToScholarship = (row: DbScholarshipProgram): Scholarship => {
 const assertRowsChanged = (data: unknown, action: string) => {
   if (!Array.isArray(data) || data.length === 0) {
     throw new Error(
-      `${action}: ไม่มีข้อมูลถูกบันทึกในฐานข้อมูล (สิทธิ์ RLS ของตาราง scholarship_programs ไม่อนุญาต) ` +
-      'กรุณารันไฟล์ supabase/scholarship_programs_write_policy.sql'
+      `${action}: ไม่พบข้อมูลทุนที่ตรงกับรหัสในฐานข้อมูล หรือไม่มีสิทธิ์เข้าถึงแถวนั้น`
     );
   }
 };
@@ -210,8 +209,8 @@ export const scholarshipService = {
   /**
    * เพิ่มโครงการทุนใหม่ลงตาราง scholarship_programs
    */
-  async createScholarship(sch: Scholarship): Promise<boolean> {
-    if (!isSupabaseConfigured()) return false;
+  async createScholarship(sch: Scholarship): Promise<string> {
+    if (!isSupabaseConfigured()) throw new Error('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
 
     try {
       // ดึง category_id ที่ตรงกัน หรือใส่ null
@@ -223,34 +222,34 @@ export const scholarshipService = {
 
       const parsedAmount = parseInt(sch.amount.replace(/[^0-9]/g, '')) || 20000;
 
-      const { error } = await supabase.from('scholarship_programs').insert([
-        {
-          name: sch.title,
-          category_id: matchedCat ? matchedCat.id : null,
-          scholarship_type: sch.scope,
-          amount: parsedAmount,
-          quota: sch.totalSlots,
-          is_open: sch.status === 'open',
-          description: sch.description,
-          requirements: sch.requirements,
-          documents: sch.documents,
-          funding_source: sch.fundingSource,
-          pdf_url: sch.pdfUrl || null,
-          pdf_name: sch.pdfName || null,
-          application_start_date: sch.startDate || null,
-          deadline: sch.deadline ? `${sch.deadline}T00:00:00.000Z` : null,
-          academic_year: sch.academicYear,
-          term: sch.term,
-          min_gpax: sch.minGPAX,
-          target_years: sch.targetYears,
-        }
-      ]);
+      const { data, error } = await supabase.from('scholarship_programs').insert({
+        name: sch.title,
+        category_id: matchedCat ? matchedCat.id : null,
+        scholarship_type: sch.scope,
+        amount: parsedAmount,
+        quota: sch.totalSlots,
+        is_open: sch.status === 'open',
+        description: sch.description,
+        requirements: sch.requirements,
+        documents: sch.documents,
+        funding_source: sch.fundingSource,
+        pdf_url: sch.pdfUrl || null,
+        pdf_name: sch.pdfName || null,
+        application_start_date: sch.startDate || null,
+        deadline: sch.deadline ? `${sch.deadline}T00:00:00.000Z` : null,
+        academic_year: sch.academicYear,
+        term: sch.term,
+        min_gpax: sch.minGPAX,
+        target_years: sch.targetYears,
+      })
+        .select('id')
+        .single();
 
       if (error) throw error;
-      return true;
+      return data.id;
     } catch (err) {
       console.error('Error creating scholarship_program in Supabase:', err);
-      return false;
+      throw err;
     }
   },
 
@@ -276,10 +275,14 @@ export const scholarshipService = {
   /**
    * แก้ไขโครงการทุนในตาราง scholarship_programs
    */
-  async updateScholarship(programId: string, sch: Partial<Scholarship>): Promise<boolean> {
-    if (!isSupabaseConfigured()) return false;
+  async updateScholarship(programId: string, sch: Partial<Scholarship>): Promise<void> {
+    if (!isSupabaseConfigured()) throw new Error('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
 
     try {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(programId)) {
+        throw new Error('รหัสทุนนี้ไม่ใช่ UUID จากฐานข้อมูล อาจเป็นข้อมูลตัวอย่างหรือข้อมูลที่ยังไม่ได้บันทึกใน Supabase');
+      }
+
       const updates: any = { updated_at: new Date().toISOString() };
       if (sch.title) updates.name = sch.title;
       if (sch.scope) updates.scholarship_type = sch.scope;
@@ -308,10 +311,9 @@ export const scholarshipService = {
 
       if (error) throw error;
       assertRowsChanged(data, 'แก้ไขข้อมูลทุน');
-      return true;
     } catch (err) {
       console.error('Error updating scholarship in Supabase:', err);
-      return false;
+      throw err;
     }
   },
 
