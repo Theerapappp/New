@@ -2,3 +2,6 @@ project_id = "auqnllldwtytvyskomhf"
 
 [functions.parse-scholarship-text]
 verify_jwt = false
+
+[functions.staff-news]
+verify_jwt = false

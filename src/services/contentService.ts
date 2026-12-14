@@ -1,14 +1,98 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import { ANNOUNCEMENTS, DOWNLOAD_FORMS } from '../data/staticContent';
+import { DOWNLOAD_FORMS } from '../data/staticContent';
 import { Announcement, DownloadDoc } from '../types/common';
 
+export interface StaffSessionUser {
+  id: string;
+  name: string;
+  email: string;
+  department: string | null;
+  position: string | null;
+  avatarUrl: string | null;
+  roleName: string;
+  roleTitle: string | null;
+}
+
+interface StaffFunctionResponse {
+  error?: string;
+  token?: string;
+  user?: StaffSessionUser;
+  id?: string;
+  created_at?: string;
+}
+
+const getFunctionError = async (error: unknown): Promise<string> => {
+  if (typeof error === 'object' && error !== null && 'context' in error && error.context instanceof Response) {
+    try {
+      const body: unknown = await error.context.clone().json();
+      if (typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'string') {
+        return body.error;
+      }
+    } catch {
+      // Fall back to the SDK error message when the response has no JSON body.
+    }
+  }
+  return error instanceof Error ? error.message : String(error);
+};
+
+const invokeStaffFunction = async (
+  body: Record<string, unknown>,
+  token?: string
+): Promise<{ data: StaffFunctionResponse | null; error?: string }> => {
+  try {
+    const { data, error } = await supabase.functions.invoke<StaffFunctionResponse>('staff-news', {
+      body,
+      headers: token ? { 'x-staff-session': token } : undefined
+    });
+
+    if (error) {
+      const message = await getFunctionError(error);
+      console.error('เรียกใช้งาน Edge Function จัดการข่าวไม่สำเร็จ:', message);
+      return { data: null, error: message };
+    }
+    if (!data || data.error) {
+      const message = data?.error || 'Edge Function ไม่ส่งผลลัพธ์กลับมา';
+      console.error('Edge Function จัดการข่าวตอบกลับไม่สำเร็จ:', message);
+      return { data: null, error: message };
+    }
+    return { data };
+  } catch (error) {
+    const message = await getFunctionError(error);
+    console.error('เชื่อมต่อ Edge Function จัดการข่าวไม่สำเร็จ:', message);
+    return { data: null, error: message };
+  }
+};
+
 export const contentService = {
+  async loginStaff(
+    email: string,
+    password: string
+  ): Promise<{ token?: string; user?: StaffSessionUser; error?: string }> {
+    if (!isSupabaseConfigured()) return { error: 'ยังไม่ได้เชื่อมต่อ Supabase' };
+
+    const result = await invokeStaffFunction({ action: 'login', email, password });
+    if (!result.data?.token || !result.data.user) {
+      return { error: result.error || 'ข้อมูลตอบกลับจากระบบเข้าสู่ระบบไม่ถูกต้อง' };
+    }
+    return { token: result.data.token, user: result.data.user };
+  },
+
+  async restoreStaffSession(token: string): Promise<{ user?: StaffSessionUser; error?: string }> {
+    if (!isSupabaseConfigured()) return { error: 'ยังไม่ได้เชื่อมต่อ Supabase' };
+
+    const result = await invokeStaffFunction({ action: 'session' }, token);
+    if (!result.data?.user) {
+      return { error: result.error || 'ไม่พบเซสชันเจ้าหน้าที่ที่ใช้งานได้' };
+    }
+    return { user: result.data.user };
+  },
+
   /**
-   * ดึงข่าวสารและประกาศจากตาราง news (ถ้าต่อ Supabase) หรือจาก static data
+   * ดึงข่าวสารและประกาศจากตาราง news เท่านั้น
    */
-  async getNews(): Promise<Announcement[]> {
+  async getNews(): Promise<{ data: Announcement[]; error?: string }> {
     if (!isSupabaseConfigured()) {
-      return ANNOUNCEMENTS;
+      return { data: [] };
     }
 
     try {
@@ -27,13 +111,9 @@ export const contentService = {
         .eq('is_published', true)
         .order('created_at', { ascending: false });
 
-      if (error) {
-        console.warn('ดึงข่าวสารจาก Supabase ไม่สำเร็จ:', error.message);
-        return ANNOUNCEMENTS;
-      }
-      if (!data?.length) return [];
+      if (error) throw error;
 
-      return data.map((row: Record<string, unknown>, idx: number) => {
+      return { data: (data || []).map((row: Record<string, unknown>, idx: number) => {
         const catObj = row.category as { name?: string } | null;
         const categoryName = catObj?.name || 'ข่าวประชาสัมพันธ์';
         const dateStr = typeof row.created_at === 'string' ? row.created_at.slice(0, 10) : 'ล่าสุด';
@@ -47,10 +127,13 @@ export const contentService = {
           summary: (row.content as string) || '',
           linkText: 'อ่านรายละเอียด'
         };
-      });
+      }) };
     } catch (err) {
-      console.warn('เกิดข้อผิดพลาดในการดึงข่าวสาร:', err);
-      return ANNOUNCEMENTS;
+      console.error('เกิดข้อผิดพลาดในการดึงข่าวสารจากฐานข้อมูล:', err);
+      return {
+        data: [],
+        error: err instanceof Error ? err.message : String(err)
+      };
     }
   },
 
@@ -113,71 +196,59 @@ export const contentService = {
   },
 
   /**
-   * เพิ่มข่าวสาร/ประกาศใหม่ลงตาราง news
+   * เพิ่มข่าวผ่าน Edge Function ซึ่งตรวจสอบเซสชันเจ้าหน้าที่ฝั่งเซิร์ฟเวอร์
    */
-  async createNews(news: Announcement): Promise<boolean> {
-    if (!isSupabaseConfigured()) return false;
+  async createNews(
+    news: Omit<Announcement, 'id'>,
+    token: string
+  ): Promise<{ data: Announcement | null; error?: string }> {
+    if (!isSupabaseConfigured()) return { data: null, error: 'ยังไม่ได้เชื่อมต่อ Supabase' };
+    if (!token) return { data: null, error: 'กรุณาเข้าสู่ระบบเจ้าหน้าที่ใหม่ก่อนบันทึกข่าว' };
 
-    try {
-      const { error } = await supabase.from('news').insert([
-        {
-          title: news.title,
-          content: news.summary,
-          is_published: true,
-          // category_id might need to be resolved if you have categories, assuming null for now or adding a default
-        }
-      ]);
-
-      if (error) throw error;
-      return true;
-    } catch (err) {
-      console.error('Error creating news in Supabase:', err);
-      return false;
-    }
+    const result = await invokeStaffFunction({
+      action: 'create',
+      title: news.title,
+      content: news.summary
+    }, token);
+    if (!result.data?.id) return { data: null, error: result.error || 'ระบบไม่ส่งรหัสข่าวกลับมา' };
+    return {
+      data: {
+        ...news,
+        id: result.data.id,
+        date: typeof result.data.created_at === 'string' ? result.data.created_at.slice(0, 10) : news.date
+      }
+    };
   },
 
   /**
-   * แก้ไขข่าวสาร/ประกาศในตาราง news
+   * แก้ไขข่าวผ่าน Edge Function
    */
-  async updateNews(newsId: string, news: Partial<Announcement>): Promise<boolean> {
-    if (!isSupabaseConfigured()) return false;
+  async updateNews(
+    newsId: string,
+    news: Partial<Announcement>,
+    token: string
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (!isSupabaseConfigured()) return { ok: false, error: 'ยังไม่ได้เชื่อมต่อ Supabase' };
+    if (!token) return { ok: false, error: 'กรุณาเข้าสู่ระบบเจ้าหน้าที่ใหม่ก่อนแก้ไขข่าว' };
 
-    try {
-      const updates: any = {};
-      if (news.title) updates.title = news.title;
-      if (news.summary) updates.content = news.summary;
-
-      const { error } = await supabase
-        .from('news')
-        .update(updates)
-        .eq('id', newsId);
-
-      if (error) throw error;
-      return true;
-    } catch (err) {
-      console.error('Error updating news in Supabase:', err);
-      return false;
-    }
+    const result = await invokeStaffFunction({
+      action: 'update',
+      id: newsId,
+      title: news.title,
+      content: news.summary
+    }, token);
+    return result.data ? { ok: true } : { ok: false, error: result.error };
   },
 
   /**
-   * ลบข่าวสาร/ประกาศจากตาราง news
+   * ลบข่าวผ่าน Edge Function
    */
-  async deleteNews(newsId: string): Promise<boolean> {
-    if (!isSupabaseConfigured()) return false;
+  async deleteNews(newsId: string, token: string): Promise<{ ok: boolean; error?: string }> {
+    if (!isSupabaseConfigured()) return { ok: false, error: 'ยังไม่ได้เชื่อมต่อ Supabase' };
+    if (!token) return { ok: false, error: 'กรุณาเข้าสู่ระบบเจ้าหน้าที่ใหม่ก่อนลบข่าว' };
 
-    try {
-      const { error } = await supabase
-        .from('news')
-        .delete()
-        .eq('id', newsId);
-
-      if (error) throw error;
-      return true;
-    } catch (err) {
-      console.error('Error deleting news from Supabase:', err);
-      return false;
-    }
+    const result = await invokeStaffFunction({ action: 'delete', id: newsId }, token);
+    return result.data ? { ok: true } : { ok: false, error: result.error };
   },
 
   /**

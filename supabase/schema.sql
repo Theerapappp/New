@@ -1,6 +1,10 @@
 -- ===================================================================
 -- KMUTNB Mathematics Scholarship Portal Database Schema
 -- ปรับจูนตามโครงสร้างตารางใน SQL.md ให้ทำงานได้ 100% พร้อม RLS และ Seed Data
+-- ใช้ไฟล์นี้ไฟล์เดียวกับ Supabase โปรเจกต์ใหม่ และรันเพียงครั้งเดียว
+-- รวมส่วนเสริมที่จำเป็นจาก migration files แล้ว ไม่ใช้กับฐานข้อมูลที่มีข้อมูลอยู่
+-- ไม่รวมงานตั้งเวลาอีเมล (daily_application_digest.sql) เพราะต้อง deploy function
+-- และใส่ URL/secret ของแต่ละโปรเจกต์แยกต่างหาก
 -- ===================================================================
 
 -- เปิดใช้งานส่วนขยายสร้าง UUID (สำหรับ PostgreSQL บน Supabase)
@@ -894,3 +898,113 @@ REVOKE ALL ON FUNCTION public.complete_password_reset_with_otp(TEXT, TEXT, TEXT,
 GRANT EXECUTE ON FUNCTION public.request_password_reset_otp(TEXT, TEXT, TEXT) TO service_role;
 GRANT EXECUTE ON FUNCTION public.complete_password_reset_with_otp(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT)
   TO service_role;
+
+-- ===================================================================
+-- หมวดที่ 11: ส่วนเสริมจาก migration files สำหรับระบบปัจจุบัน
+-- ===================================================================
+
+-- 11.1 บทบาทผู้ดูข้อมูล และการจัดการบัญชีเจ้าหน้าที่
+INSERT INTO public.staff_roles (id, role_name, role_title) VALUES
+  ('f0000000-0000-0000-0000-000000000003', 'viewer', 'อาจารย์ (ดูข้อมูลอย่างเดียว)')
+ON CONFLICT (id) DO UPDATE
+SET role_name = EXCLUDED.role_name, role_title = EXCLUDED.role_title;
+
+DROP POLICY IF EXISTS "Public insert staff_users" ON public.staff_users;
+DROP POLICY IF EXISTS "Public delete staff_users" ON public.staff_users;
+CREATE POLICY "Public insert staff_users" ON public.staff_users
+  FOR INSERT WITH CHECK (true);
+CREATE POLICY "Public delete staff_users" ON public.staff_users
+  FOR DELETE USING (true);
+
+-- 11.2 ฟิลด์สำหรับซ่อนทุน (application_start_date อยู่ใน schema หลักแล้ว)
+ALTER TABLE public.scholarship_programs
+  ADD COLUMN IF NOT EXISTS is_hidden BOOLEAN NOT NULL DEFAULT false;
+
+-- 11.3 สิทธิ์เพิ่ม แก้ไข และลบโครงการทุน
+DROP POLICY IF EXISTS "Public insert scholarship_programs" ON public.scholarship_programs;
+DROP POLICY IF EXISTS "Public update scholarship_programs" ON public.scholarship_programs;
+DROP POLICY IF EXISTS "Public delete scholarship_programs" ON public.scholarship_programs;
+CREATE POLICY "Public insert scholarship_programs" ON public.scholarship_programs
+  FOR INSERT WITH CHECK (true);
+CREATE POLICY "Public update scholarship_programs" ON public.scholarship_programs
+  FOR UPDATE USING (true) WITH CHECK (true);
+CREATE POLICY "Public delete scholarship_programs" ON public.scholarship_programs
+  FOR DELETE USING (true);
+
+-- 11.4 Storage สำหรับไฟล์ PDF ประกาศทุน (Supabase Storage)
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('scholarship-pdfs', 'scholarship-pdfs', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+DROP POLICY IF EXISTS "Public read scholarship-pdfs" ON storage.objects;
+DROP POLICY IF EXISTS "Public upload scholarship-pdfs" ON storage.objects;
+DROP POLICY IF EXISTS "Public update scholarship-pdfs" ON storage.objects;
+DROP POLICY IF EXISTS "Public delete scholarship-pdfs" ON storage.objects;
+CREATE POLICY "Public read scholarship-pdfs" ON storage.objects
+  FOR SELECT USING (bucket_id = 'scholarship-pdfs');
+CREATE POLICY "Public upload scholarship-pdfs" ON storage.objects
+  FOR INSERT WITH CHECK (bucket_id = 'scholarship-pdfs');
+CREATE POLICY "Public update scholarship-pdfs" ON storage.objects
+  FOR UPDATE USING (bucket_id = 'scholarship-pdfs');
+CREATE POLICY "Public delete scholarship-pdfs" ON storage.objects
+  FOR DELETE USING (bucket_id = 'scholarship-pdfs');
+
+-- 11.5 การแจ้งผลทุนทางอีเมล
+ALTER TABLE public.email_digest_settings
+  ADD COLUMN IF NOT EXISTS student_notify_enabled BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS student_notify_time CHARACTER VARYING(5) NOT NULL DEFAULT '16:00',
+  ADD COLUMN IF NOT EXISTS student_notify_approved BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS student_notify_interview BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS student_notify_since TIMESTAMP WITH TIME ZONE,
+  ADD COLUMN IF NOT EXISTS student_last_notify_date DATE,
+  ADD COLUMN IF NOT EXISTS student_last_notify_at TIMESTAMP WITH TIME ZONE,
+  ADD COLUMN IF NOT EXISTS student_last_notify_status TEXT,
+  ADD COLUMN IF NOT EXISTS student_preview_requested_at TIMESTAMP WITH TIME ZONE,
+  ADD COLUMN IF NOT EXISTS student_test_email CHARACTER VARYING(254),
+  ADD COLUMN IF NOT EXISTS student_test_run_requested_at TIMESTAMP WITH TIME ZONE,
+  ADD COLUMN IF NOT EXISTS student_script_version TEXT;
+
+ALTER TABLE public.email_digest_settings
+  DROP CONSTRAINT IF EXISTS email_digest_settings_student_time_check;
+ALTER TABLE public.email_digest_settings
+  ADD CONSTRAINT email_digest_settings_student_time_check
+  CHECK (student_notify_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$');
+
+ALTER TABLE public.email_digest_settings
+  DROP CONSTRAINT IF EXISTS email_digest_settings_student_test_email_check;
+ALTER TABLE public.email_digest_settings
+  ADD CONSTRAINT email_digest_settings_student_test_email_check
+  CHECK (student_test_email IS NULL OR student_test_email = '' OR student_test_email ~ '^[^\s@]+@[^\s@]+\.[^\s@]+$');
+
+CREATE TABLE IF NOT EXISTS public.student_result_emails (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  application_id UUID NOT NULL REFERENCES public.scholarship_applications(id) ON DELETE CASCADE,
+  tracking_id CHARACTER VARYING,
+  kind CHARACTER VARYING(10) NOT NULL CHECK (kind IN ('approved', 'interview')),
+  signature TEXT NOT NULL,
+  skipped BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+  CONSTRAINT student_result_emails_unique UNIQUE (application_id, signature)
+);
+
+CREATE INDEX IF NOT EXISTS student_result_emails_app_idx
+  ON public.student_result_emails (application_id);
+
+ALTER TABLE public.email_digest_logs
+  ALTER COLUMN kind TYPE CHARACTER VARYING(20);
+ALTER TABLE public.email_digest_logs
+  DROP CONSTRAINT IF EXISTS email_digest_logs_kind_check;
+ALTER TABLE public.email_digest_logs
+  ADD CONSTRAINT email_digest_logs_kind_check
+  CHECK (kind IN ('daily', 'test', 'student', 'student_test'));
+
+ALTER TABLE public.student_result_emails ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public select student_result_emails" ON public.student_result_emails;
+DROP POLICY IF EXISTS "Public insert student_result_emails" ON public.student_result_emails;
+DROP POLICY IF EXISTS "Public delete skipped student_result_emails" ON public.student_result_emails;
+CREATE POLICY "Public select student_result_emails" ON public.student_result_emails
+  FOR SELECT USING (true);
+CREATE POLICY "Public insert student_result_emails" ON public.student_result_emails
+  FOR INSERT WITH CHECK (true);
+CREATE POLICY "Public delete skipped student_result_emails" ON public.student_result_emails
+  FOR DELETE USING (skipped = true);

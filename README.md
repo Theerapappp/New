@@ -58,29 +58,43 @@ npm run build
 
 ## 🗄️ โครงสร้างฐานข้อมูล (Database Schema)
 
-สคริปต์ SQL ทั้งหมดพร้อมใช้งานอยู่ที่: [`supabase/schema.sql`](supabase/schema.sql)
-ประกอบด้วย 18 ตารางที่มีความสัมพันธ์แบบ Relational เช่น:
+สำหรับ Supabase project ใหม่ ให้รัน [`supabase/schema.sql`](supabase/schema.sql) เพียงไฟล์เดียวใน SQL Editor หนึ่งครั้ง ไฟล์นี้รวม schema และ SQL ส่วนเสริมที่จำเป็นสำหรับระบบปัจจุบันแล้ว ไม่ควรรัน migration สำหรับฐานข้อมูลเดิมซ้ำ
+ประกอบด้วยตารางที่มีความสัมพันธ์แบบ Relational เช่น:
 - `scholarship_categories`, `scholarship_programs`
 - `students`, `scholarship_applications`
 - `application_guardians`, `application_loans`, `application_documents`
 - `news`, `pdf_documents`
 
-ระบบออกเลขที่ใบสมัครรูปแบบตัวเลข `YYTTYNNN` โดยใช้ปี พ.ศ. 2 หลัก เทอม 2 หลัก ชั้นปี 1 หลัก และลำดับ 3 หลัก (ตัวอย่าง `69014001`) ผ่านฟังก์ชันฐานข้อมูลที่ออกเลขแบบ atomic สคริปต์ [`supabase/application_tracking_id.sql`](supabase/application_tracking_id.sql) ใช้กับฐานข้อมูลเดิม และจะแปลงเลขที่ใบสมัครแบบเก่าให้เป็นรูปแบบใหม่ด้วย
+ระบบออกเลขที่ใบสมัครรูปแบบตัวเลข `YYTTYNNN` โดยใช้ปี พ.ศ. 2 หลัก เทอม 2 หลัก ชั้นปี 1 หลัก และลำดับ 3 หลัก (ตัวอย่าง `69014001`) ผ่านฟังก์ชันฐานข้อมูลที่ออกเลขแบบ atomic สคริปต์ [`supabase/application_tracking_id.sql`](supabase/application_tracking_id.sql) ใช้เฉพาะกับฐานข้อมูลเดิม และจะแปลงเลขที่ใบสมัครแบบเก่าให้เป็นรูปแบบใหม่ด้วย
 
 หากใช้ฐานข้อมูลเดิม ให้รัน [`supabase/staff_profile.sql`](supabase/staff_profile.sql) เพื่อเพิ่มช่องตำแหน่งเจ้าหน้าที่ก่อนใช้การบันทึกโปรไฟล์เจ้าหน้าที่
 
 หากใช้ฐานข้อมูลเดิม ให้รัน [`supabase/scholarship_bulk_dates.sql`](supabase/scholarship_bulk_dates.sql) เพื่อเพิ่มวันเริ่มรับสมัคร ซึ่งใช้ร่วมกับการปรับวันรับสมัครแบบกลุ่ม
 
+### การบันทึกข่าวสาร
+
+การเพิ่ม แก้ไข และลบข่าวใช้ Edge Function `staff-news` ซึ่งตรวจสอบเซสชันและสิทธิ์บัญชีเจ้าหน้าที่ฝั่งเซิร์ฟเวอร์ โดยไม่เปิด policy เขียนตาราง `news` ให้ผู้ใช้ทั่วไป:
+
+1. Deploy จาก repository ที่เชื่อมกับ Supabase project:
+   ```bash
+   supabase functions deploy staff-news
+   ```
+2. ฟังก์ชันใช้ `SUPABASE_URL` และ `SUPABASE_SERVICE_ROLE_KEY` ของ project ซึ่ง Supabase จัดเตรียมให้กับ Edge Functions อยู่แล้ว ไม่ต้องเพิ่ม secret ใหม่ และห้ามนำ service role key ไปใส่ใน frontend
+3. เจ้าหน้าที่ออกจากระบบแล้วเข้าสู่ระบบใหม่ จากนั้นผู้มีบทบาท admin หรือ committee จึงเพิ่ม แก้ไข และลบข่าวได้ เซสชันหมดอายุหลัง 8 ชั่วโมง
+
+ห้ามแก้ปัญหาด้วยการเพิ่ม policy เขียนแบบ `WITH CHECK (true)` ให้ตาราง `news` เพราะจะอนุญาตให้ผู้ใช้ทั่วไปแก้ไขข้อมูลได้
+
 ### ระบบรีเซ็ตรหัสผ่านด้วย OTP
 
 ระบบรีเซ็ตรหัสผ่านใช้ Supabase Edge Function `password-reset` และ Resend ส่ง OTP ทางอีเมลให้ทั้งนักศึกษาและเจ้าหน้าที่ ก่อนเปิดใช้งานกับ Supabase project:
 
-1. รันสคริปต์ [`supabase/password_reset_otp.sql`](supabase/password_reset_otp.sql) ใน Supabase SQL Editor
-2. Deploy Edge Function จาก repository ด้วย Supabase CLI:
+ในฐานข้อมูลใหม่ ตารางและฟังก์ชัน OTP รวมอยู่ใน `supabase/schema.sql` แล้ว; ฐานข้อมูลเดิมที่ยังไม่มีส่วนนี้ให้รัน [`supabase/password_reset_otp.sql`](supabase/password_reset_otp.sql) ก่อนเปิดใช้ จากนั้น:
+
+1. Deploy Edge Function จาก repository ด้วย Supabase CLI:
    ```bash
    supabase functions deploy password-reset
    ```
-3. ตั้งค่า Edge Function secrets ใน Supabase Dashboard > Edge Functions > Secrets:
+2. ตั้งค่า Edge Function secrets ใน Supabase Dashboard > Edge Functions > Secrets:
    - `RESEND_API_KEY`: API key ของ Resend
    - `EMAIL_FROM`: อีเมลผู้ส่งบนโดเมนที่ยืนยันกับ Resend เช่น `Scholarship Office <no-reply@example.ac.th>`
    - `OTP_HASH_SECRET`: คีย์สุ่มส่วนตัวอย่างน้อย 32 ตัวอักษร ใช้เก็บ OTP ในฐานข้อมูลเป็น HMAC hash

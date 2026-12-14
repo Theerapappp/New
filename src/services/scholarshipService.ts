@@ -394,9 +394,13 @@ export const scholarshipService = {
 
   /**
    * อัปโหลดไฟล์ PDF ประกาศทุนไปยัง Supabase Storage (bucket: scholarship-pdfs)
-   * หากยังไม่ได้สร้าง bucket หรืออยู่ในโหมด Demo จะแปลงเป็น Data URL ชั่วคราว
+   * ในโหมด Demo จะเก็บไฟล์เป็น Data URL ภายในข้อมูลทุน
    */
   async uploadScholarshipPdf(file: File): Promise<{ url: string; name: string }> {
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      throw new Error('กรุณาเลือกไฟล์ PDF เท่านั้น');
+    }
+
     const fileToDataUrl = () =>
       new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -408,22 +412,23 @@ export const scholarshipService = {
     if (isSupabaseConfigured()) {
       try {
         const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const path = `announcements/${Date.now()}_${safeName}`;
+        const path = `announcements/${crypto.randomUUID()}_${safeName}`;
         const { error: uploadError } = await supabase.storage
           .from('scholarship-pdfs')
           .upload(path, file, { contentType: 'application/pdf', upsert: true });
 
-        if (!uploadError) {
-          const { data: publicData } = supabase.storage
-            .from('scholarship-pdfs')
-            .getPublicUrl(path);
+        if (uploadError) throw uploadError;
 
-          if (publicData?.publicUrl) {
-            return { url: publicData.publicUrl, name: file.name };
-          }
-        }
+        const { data: publicData } = supabase.storage
+          .from('scholarship-pdfs')
+          .getPublicUrl(path);
+        if (!publicData.publicUrl) throw new Error('ไม่สามารถสร้างลิงก์สาธารณะสำหรับไฟล์ PDF ได้');
+        return { url: publicData.publicUrl, name: file.name };
       } catch (err) {
-        console.warn('Upload to Supabase Storage failed, falling back to Data URL:', err);
+        console.error('อัปโหลดไฟล์ PDF ไปยัง Supabase Storage ไม่สำเร็จ:', err);
+        throw new Error(
+          `อัปโหลดไฟล์ PDF ไม่สำเร็จ${err instanceof Error && err.message ? `: ${err.message}` : ''}`
+        );
       }
     }
 

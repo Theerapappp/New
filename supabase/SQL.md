@@ -1,7 +1,8 @@
 -- ✅ SCHEMA HAS BEEN TUNED & ORDERED
 -- ไฟล์ schema.sql รวมตาราง, Foreign Keys, Indexes, RLS Policies, Seed Data,
--- ระบบบัญชีนักศึกษา, ตั้งค่าอีเมลสรุปประจำวัน และระบบ OTP รีเซ็ตรหัสผ่าน
--- ใช้กับ Supabase โปรเจกต์ใหม่ โดยรัน `supabase/schema.sql` ใน SQL Editor
+-- ระบบบัญชีนักศึกษา, ตั้งค่าอีเมล, OTP รีเซ็ตรหัสผ่าน, การแจ้งผลทุน,
+-- การจัดการบทบาทเจ้าหน้าที่ และ Storage สำหรับไฟล์ PDF
+-- ใช้กับ Supabase โปรเจกต์ใหม่ โดยรัน `supabase/schema.sql` เพียงไฟล์เดียวครั้งเดียว
 -- ข้อมูลจริงจากฐานข้อมูลเดิม (เช่น ผู้ใช้/ใบสมัคร) ต้อง export/import แยกต่างหาก
 -- สำหรับฐานข้อมูลเดิม ให้รัน `supabase/remove_scholarship_codes.sql` หนึ่งครั้ง
 -- สำหรับฐานข้อมูลเดิม ให้รัน `supabase/application_tracking_id.sql` เพื่อเปิดใช้เลข YYTTYNNN และแปลงเลขที่ใบสมัครเดิม

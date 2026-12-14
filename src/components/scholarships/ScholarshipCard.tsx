@@ -11,7 +11,7 @@ interface ScholarshipCardProps {
 }
 
 export const ScholarshipCard: React.FC<ScholarshipCardProps> = ({ scholarship }) => {
-  const { openScholarshipDetail, openApplicationModal, openMyApplications } = useScholarship();
+  const { openApplicationModal, openMyApplications } = useScholarship();
   const { findByScholarship } = useMyApplications();
   const myApplication = findByScholarship(scholarship.id);
   const myStatus = myApplication ? (STATUS_META[myApplication.status] ?? STATUS_META.submitted) : null;
@@ -66,7 +66,11 @@ export const ScholarshipCard: React.FC<ScholarshipCardProps> = ({ scholarship })
           <button
             type="button"
             className="btn-card-detail"
-            onClick={() => openScholarshipDetail(scholarship)}
+            onClick={() => {
+              if (scholarship.pdfUrl) {
+                window.open(scholarship.pdfUrl, '_blank', 'noopener,noreferrer');
+              }
+            }}
           >
             รายละเอียด
           </button>

@@ -4,7 +4,7 @@ import { Application, ApplicationStatus, ApplicationFormData, UploadedFiles } fr
 import { Announcement, FaqItem, DownloadDoc, SiteSettings, ToastMessage, ToastType } from '../types/common';
 import { INITIAL_SCHOLARSHIPS } from '../data/scholarshipData';
 import { INITIAL_APPLICATIONS } from '../data/initialApplications';
-import { ANNOUNCEMENTS, FAQ_LIST, DOWNLOAD_FORMS } from '../data/staticContent';
+import { FAQ_LIST, DOWNLOAD_FORMS } from '../data/staticContent';
 import { SITE_SETTINGS } from '../data/siteSettings';
 import { isSupabaseConfigured, supabase, testSupabaseConnection } from '../lib/supabase';
 import { scholarshipService } from '../services/scholarshipService';
@@ -163,7 +163,7 @@ interface ScholarshipContextType {
       pdfUrl?: string;
       pdfName?: string;
     }
-  ) => void;
+  ) => Promise<boolean>;
   updateScholarship: (id: string, data: Partial<Scholarship>) => Promise<boolean>;
   updateScholarshipDates: (ids: string[], startDate: string, deadline: string) => Promise<boolean>;
   updateScholarshipTerms: (ids: string[], term: string) => Promise<boolean>;
@@ -200,6 +200,7 @@ const LOCAL_STORAGE_ANNOUNCEMENTS_KEY = 'KMUTNB_SCH_ANNOUNCEMENTS';
 const LOCAL_STORAGE_FAQS_KEY = 'KMUTNB_SCH_FAQS';
 const LOCAL_STORAGE_DOWNLOADS_KEY = 'KMUTNB_SCH_DOWNLOADS';
 const LOCAL_STORAGE_STAFF_CREDENTIALS_KEY = 'KMUTNB_SCH_STAFF_CREDENTIALS';
+const LOCAL_STORAGE_STAFF_SESSION_TOKEN_KEY = 'KMUTNB_STAFF_SESSION_TOKEN';
 const LOCAL_STORAGE_STUDENT_ACCOUNTS_KEY = 'KMUTNB_SCH_STUDENT_ACCOUNTS';
 
 const INITIAL_STUDENT_ACCOUNTS: StudentAccount[] = [
@@ -424,13 +425,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState<boolean>(false);
   const [isPreviewMode, setIsPreviewMode] = useState<boolean>(false);
 
-  const [announcements, setAnnouncements] = useState<Announcement[]>(() => {
-    const saved = localStorage.getItem(LOCAL_STORAGE_ANNOUNCEMENTS_KEY);
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) { console.error(e); }
-    }
-    return ANNOUNCEMENTS;
-  });
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
 
   const [faqs, setFaqs] = useState<FaqItem[]>(() => {
     const saved = localStorage.getItem(LOCAL_STORAGE_FAQS_KEY);
@@ -486,9 +481,10 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
     if (!isStaffRole(savedUser.role)) return;
 
-    const email = savedUser.email?.trim().toLowerCase();
-    if (!email) {
+    const token = localStorage.getItem(LOCAL_STORAGE_STAFF_SESSION_TOKEN_KEY);
+    if (!token) {
       localStorage.removeItem('KMUTNB_SCH_USER');
+      setIsLoginModalOpen(true);
       setIsRestoringStaffSession(false);
       return;
     }
@@ -496,38 +492,28 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
     let cancelled = false;
     const restoreStaffSession = async () => {
       try {
-        const { data, error } = await supabase
-          .from('staff_users')
-          .select('name, email, department, position, avatar_url, staff_roles(role_name, role_title)')
-          .eq('email', email)
-          .eq('is_active', true)
-          .maybeSingle();
-
-        if (error) throw error;
-
-        const role = Array.isArray(data?.staff_roles) ? data.staff_roles[0] : data?.staff_roles;
-        if (
-          !data ||
-          !role ||
-          !mapStaffRole(role.role_name)
-        ) {
+        const { user: staff, error } = await contentService.restoreStaffSession(token);
+        const role = staff?.roleName;
+        if (error || !staff || !mapStaffRole(role)) {
+          if (cancelled) return;
           localStorage.removeItem('KMUTNB_SCH_USER');
+          localStorage.removeItem(LOCAL_STORAGE_STAFF_SESSION_TOKEN_KEY);
+          setIsLoginModalOpen(true);
+          showToast(error || 'เซสชันเจ้าหน้าที่หมดอายุ กรุณาเข้าสู่ระบบใหม่', 'warning');
           return;
         }
 
         if (cancelled) return;
 
         const user: UserProfile = {
-          studentId: data.email,
-          name: data.name,
-          email: data.email,
+          studentId: staff.email,
+          name: staff.name,
+          email: staff.email,
           faculty: 'คณะวิทยาศาสตร์ประยุกต์',
-          major: typeof data.department === 'string' ? data.department : 'งานกิจการนักศึกษาและทุนการศึกษา',
-          position: typeof data.position === 'string' && data.position
-            ? data.position
-            : typeof role.role_title === 'string' ? role.role_title : 'เจ้าหน้าที่',
-          avatarUrl: typeof data.avatar_url === 'string' ? data.avatar_url : null,
-          role: mapStaffRole(role.role_name) || 'officer'
+          major: staff.department || 'งานกิจการนักศึกษาและทุนการศึกษา',
+          position: staff.position || staff.roleTitle || 'เจ้าหน้าที่',
+          avatarUrl: staff.avatarUrl,
+          role: mapStaffRole(role) || 'officer'
         };
 
         setCurrentUser(user);
@@ -536,8 +522,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
       } catch (error) {
         console.error('ไม่สามารถตรวจสอบเซสชันเจ้าหน้าที่กับ Supabase ได้:', error);
         if (!cancelled) {
-          setCurrentUser(savedUser);
-          setIsAdminActive(true);
+          setIsLoginModalOpen(true);
           showToast('ตรวจสอบสถานะการเข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่อแล้วลองใหม่', 'warning');
         }
       } finally {
@@ -560,11 +545,12 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
     setIsLoadingData(true);
     try {
-      const [schResult, appResult, accountResult, pdfResult] = await Promise.all([
+      const [schResult, appResult, accountResult, pdfResult, newsResult] = await Promise.all([
         scholarshipService.getAllScholarships(),
         applicationService.getAllApplications(),
         studentAuthService.getAccounts(),
         contentService.getPdfDocuments(),
+        contentService.getNews(),
       ]);
 
       if (schResult.source === 'supabase') {
@@ -576,6 +562,10 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
       }
       if (pdfResult.source === 'supabase') {
         setDownloads(pdfResult.data);
+      }
+      setAnnouncements(newsResult.data);
+      if (newsResult.error) {
+        showToast(`ข่าวสารจากฐานข้อมูลโหลดไม่สำเร็จ: ${newsResult.error}`, 'error');
       }
 
       // บัญชีนักศึกษา: ใช้ข้อมูลจาก Supabase เป็นหลัก แล้ว cache ลง localStorage เอาไว้
@@ -1152,50 +1142,30 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
     if (!cleanEmail || !password) return { success: false, message: 'กรุณากรอกอีเมลและรหัสผ่าน' };
 
     if (isSupabaseConfigured()) {
-      const { data, error } = await supabase
-        .from('staff_users')
-        .select('name, email, department, position, avatar_url, role_id, staff_roles(role_name, role_title)')
-        .eq('email', cleanEmail)
-        .eq('password', password)
-        .eq('is_active', true)
-        .maybeSingle();
-      if (error) {
-        console.error('ไม่สามารถตรวจสอบบัญชี staff_users ได้:', error.message);
-        return {
-          success: false,
-          message: `อ่านบัญชี staff_users ไม่สำเร็จ (${error.code || 'database error'}) กรุณาตรวจ policy ใน supabase/schema.sql`
-        };
+      const { token, user: staff, error } = await contentService.loginStaff(cleanEmail, password);
+      if (error || !token || !staff) {
+        return { success: false, message: error || 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' };
       }
 
-      const role = Array.isArray(data?.staff_roles) ? data.staff_roles[0] : data?.staff_roles;
-      if (
-        !data ||
-        typeof data.name !== 'string' ||
-        typeof data.email !== 'string' ||
-        !role ||
-        !mapStaffRole(role.role_name)
-      ) {
-        return {
-          success: false,
-          message: 'ไม่พบบัญชีที่ใช้งานได้ หรืออีเมล/รหัสผ่านไม่ตรงกับ staff_users กรุณาตรวจสอบข้อมูลเข้าสู่ระบบและสิทธิ์บัญชี'
-        };
+      const role = mapStaffRole(staff.roleName);
+      if (!role) {
+        return { success: false, message: 'บัญชีนี้ไม่มีสิทธิ์เข้าใช้งานระบบเจ้าหน้าที่' };
       }
 
       const user: UserProfile = {
-        studentId: data.email,
-        name: data.name,
-        email: data.email,
+        studentId: staff.email,
+        name: staff.name,
+        email: staff.email,
         faculty: 'คณะวิทยาศาสตร์ประยุกต์',
-        major: typeof data.department === 'string' ? data.department : 'งานกิจการนักศึกษาและทุนการศึกษา',
-        position: typeof data.position === 'string' && data.position
-          ? data.position
-          : typeof role.role_title === 'string' ? role.role_title : 'เจ้าหน้าที่',
-        avatarUrl: typeof data.avatar_url === 'string' ? data.avatar_url : null,
-        role: mapStaffRole(role.role_name) || 'officer'
+        major: staff.department || 'งานกิจการนักศึกษาและทุนการศึกษา',
+        position: staff.position || staff.roleTitle || 'เจ้าหน้าที่',
+        avatarUrl: staff.avatarUrl,
+        role
       };
 
       setCurrentUser(user);
       setIsAdminActive(true);
+      safeSetLocalStorage(LOCAL_STORAGE_STAFF_SESSION_TOKEN_KEY, token);
       safeSetLocalStorage('KMUTNB_SCH_USER', JSON.stringify(user));
       setIsLoginModalOpen(false);
       showToast(`เข้าสู่ระบบสำเร็จ: ยินดีต้อนรับ ${user.name}`, 'success');
@@ -1251,9 +1221,11 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setCurrentUser(null);
     setIsAdminActive(false);
     setIsLogoutModalOpen(false);
+    setIsLoginModalOpen(true);
     setIsMyApplicationsOpen(false);
     setIsPreviewMode(false);
     localStorage.removeItem('KMUTNB_SCH_USER');
+    localStorage.removeItem(LOCAL_STORAGE_STAFF_SESSION_TOKEN_KEY);
 
     if (window.location.hash === '#admin' || window.location.hash === '#login') {
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -1273,8 +1245,12 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [scholarships]);
 
   useEffect(() => {
-    safeSetLocalStorage(LOCAL_STORAGE_ANNOUNCEMENTS_KEY, JSON.stringify(announcements));
-  }, [announcements]);
+    try {
+      localStorage.removeItem(LOCAL_STORAGE_ANNOUNCEMENTS_KEY);
+    } catch (error) {
+      console.error('ไม่สามารถลบข่าวสารตัวอย่างที่บันทึกไว้ในเครื่องได้:', error);
+    }
+  }, []);
 
   useEffect(() => {
     safeSetLocalStorage(LOCAL_STORAGE_FAQS_KEY, JSON.stringify(faqs));
@@ -1295,45 +1271,57 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const addAnnouncement = (ann: Omit<Announcement, 'id'>) => {
     if (denyReadOnly()) return;
-    const newAnn: Announcement = { ...ann, id: `ann-${Date.now()}` };
-    setAnnouncements(prev => [newAnn, ...prev]);
-
-    if (isSupabaseConfigured()) {
-      contentService.createNews(newAnn).then(ok => {
-        if (ok) showToast('เพิ่มข่าวประกาศและบันทึกลง Supabase เรียบร้อยแล้ว', 'success');
-        else showToast('เพิ่มข่าวประกาศในเครื่องเรียบร้อยแล้ว', 'success');
-      });
-    } else {
-      showToast('เพิ่มข่าวสาร/ประกาศสำเร็จ', 'success');
+    if (!isSupabaseConfigured()) {
+      showToast('ไม่สามารถเพิ่มข่าวสารได้ เนื่องจากยังไม่ได้เชื่อมต่อฐานข้อมูล', 'error');
+      return;
     }
+
+    const token = localStorage.getItem(LOCAL_STORAGE_STAFF_SESSION_TOKEN_KEY) || '';
+    void contentService.createNews(ann, token).then(result => {
+      const createdAnnouncement = result.data;
+      if (!createdAnnouncement) {
+        showToast(`บันทึกข่าวสารไม่สำเร็จ: ${result.error || 'ไม่ทราบสาเหตุ'}`, 'error');
+        return;
+      }
+      setAnnouncements(prev => [createdAnnouncement, ...prev]);
+      showToast('เพิ่มข่าวประกาศและบันทึกลง Supabase เรียบร้อยแล้ว', 'success');
+    });
   };
 
   const updateAnnouncement = (id: string, updated: Partial<Announcement>) => {
     if (denyReadOnly()) return;
-    setAnnouncements(prev => prev.map(a => a.id === id ? { ...a, ...updated } : a));
-
-    if (isSupabaseConfigured()) {
-      contentService.updateNews(id, updated).then(ok => {
-        if (ok) showToast('แก้ไขข่าวประกาศและบันทึกลง Supabase สำเร็จ', 'success');
-        else showToast('แก้ไขข่าวประกาศในเครื่องสำเร็จ', 'success');
-      });
-    } else {
-      showToast('แก้ไขข่าวสาร/ประกาศสำเร็จ', 'success');
+    if (!isSupabaseConfigured()) {
+      showToast('ไม่สามารถแก้ไขข่าวสารได้ เนื่องจากยังไม่ได้เชื่อมต่อฐานข้อมูล', 'error');
+      return;
     }
+
+    const token = localStorage.getItem(LOCAL_STORAGE_STAFF_SESSION_TOKEN_KEY) || '';
+    void contentService.updateNews(id, updated, token).then(result => {
+      if (!result.ok) {
+        showToast(`แก้ไขข่าวสารไม่สำเร็จ: ${result.error || 'ไม่ทราบสาเหตุ'}`, 'error');
+        return;
+      }
+      setAnnouncements(prev => prev.map(a => a.id === id ? { ...a, ...updated } : a));
+      showToast('แก้ไขข่าวประกาศและบันทึกลง Supabase สำเร็จ', 'success');
+    });
   };
 
   const deleteAnnouncement = (id: string) => {
     if (denyReadOnly()) return;
-    setAnnouncements(prev => prev.filter(a => a.id !== id));
-
-    if (isSupabaseConfigured()) {
-      contentService.deleteNews(id).then(ok => {
-        if (ok) showToast('ลบข่าวประกาศจาก Supabase เรียบร้อยแล้ว', 'info');
-        else showToast('ลบข่าวประกาศในเครื่องเรียบร้อยแล้ว', 'info');
-      });
-    } else {
-      showToast('ลบข่าวสาร/ประกาศเรียบร้อยแล้ว', 'info');
+    if (!isSupabaseConfigured()) {
+      showToast('ไม่สามารถลบข่าวสารได้ เนื่องจากยังไม่ได้เชื่อมต่อฐานข้อมูล', 'error');
+      return;
     }
+
+    const token = localStorage.getItem(LOCAL_STORAGE_STAFF_SESSION_TOKEN_KEY) || '';
+    void contentService.deleteNews(id, token).then(result => {
+      if (!result.ok) {
+        showToast(`ลบข่าวสารไม่สำเร็จ: ${result.error || 'ไม่ทราบสาเหตุ'}`, 'error');
+        return;
+      }
+      setAnnouncements(prev => prev.filter(a => a.id !== id));
+      showToast('ลบข่าวประกาศจาก Supabase เรียบร้อยแล้ว', 'info');
+    });
   };
 
   const addFaq = (faq: FaqItem) => {
@@ -1913,7 +1901,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
   };
 
-  const createNewScholarship = (
+  const createNewScholarship = async (
     title: string,
     amount: string,
     totalSlots: number,
@@ -1931,8 +1919,8 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
       pdfUrl?: string;
       pdfName?: string;
     }
-  ) => {
-    if (denyReadOnly()) return;
+  ): Promise<boolean> => {
+    if (denyReadOnly()) return false;
     const scope = criteria?.scope ?? 'internal';
     const newSch: Scholarship = {
       id: `sch-${Date.now()}`,
@@ -1976,16 +1964,20 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setScholarships(prev => [newSch, ...prev]);
 
     if (isSupabaseConfigured()) {
-      scholarshipService.createScholarship(newSch).then(databaseId => {
+      try {
+        const databaseId = await scholarshipService.createScholarship(newSch);
         setScholarships(prev => prev.map(s => s.id === newSch.id ? { ...s, id: databaseId } : s));
         showToast(`เพิ่มประกาศทุน "${title}" บันทึกลง Supabase สำเร็จ`, 'success');
-      }).catch(err => {
+        return true;
+      } catch (err) {
         setScholarships(prev => prev.filter(s => s.id !== newSch.id));
         console.error('เพิ่มข้อมูลทุนลง Supabase ไม่สำเร็จ:', err);
         showToast(`เพิ่มข้อมูลทุนลงฐานข้อมูลไม่สำเร็จ: ${getErrorMessage(err)}`, 'error');
-      });
+        return false;
+      }
     } else {
       showToast(`เพิ่มประกาศทุน "${title}" สำเร็จ`, 'success');
+      return true;
     }
   };
 

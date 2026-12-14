@@ -21,7 +21,7 @@ import { ToastContainer } from './components/ui/ToastContainer';
 
 
 const MainContent: React.FC = () => {
-  const { currentUser, isAdminActive, isPreviewMode, isRestoringStaffSession } = useScholarship();
+  const { currentUser, isAdminActive, isPreviewMode, isRestoringStaffSession, isLoginModalOpen } = useScholarship();
   const isStaffMode = Boolean(currentUser && isAdminActive);
 
   if (isRestoringStaffSession) {
@@ -30,6 +30,15 @@ const MainContent: React.FC = () => {
         <main role="status" aria-live="polite" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: '#64748b' }}>
           กำลังตรวจสอบสถานะการเข้าสู่ระบบ...
         </main>
+      </div>
+    );
+  }
+
+  if (!currentUser && isLoginModalOpen) {
+    return (
+      <div className="app-root">
+        <LoginModal />
+        <ToastContainer />
       </div>
     );
   }

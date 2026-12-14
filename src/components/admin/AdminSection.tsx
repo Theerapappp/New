@@ -25,13 +25,11 @@ import {
   Star,
   Mail,
   MessageSquare,
-  Upload,
   RefreshCw,
   ShieldCheck
 } from 'lucide-react';
 import { useScholarship } from '../../context/ScholarshipContext';
 import { scholarshipService } from '../../services/scholarshipService';
-import { scholarshipAiService } from '../../services/scholarshipAiService';
 import { DecisionPicker, type Decision } from './DecisionPicker';
 import { InterviewScheduleModal } from './InterviewScheduleModal';
 import { NewRoundModal, type NewRoundDetails } from './NewRoundModal';
@@ -191,6 +189,7 @@ export const AdminSection: React.FC = () => {
   const [editingSchId, setEditingSchId] = useState<string | null>(null);
   const [schTitle, setSchTitle] = useState('');
   const [schAmount, setSchAmount] = useState('25,000 บาท/ภาคการศึกษา');
+  const [scholarshipSearchTerm, setScholarshipSearchTerm] = useState('');
   // ช่องตัวเลขยอมให้ว่างระหว่างพิมพ์ ('' = ยังไม่ได้กรอก) ตรวจตอนกดบันทึก
   const [schSlots, setSchSlots] = useState<number | ''>(5);
   const [schMinGPAX, setSchMinGPAX] = useState<number | ''>(2.75);
@@ -212,11 +211,8 @@ export const AdminSection: React.FC = () => {
   const [schFundingSource, setSchFundingSource] = useState<string | undefined>(undefined);
   const [schPdfUrl, setSchPdfUrl] = useState<string | undefined>(undefined);
   const [schPdfName, setSchPdfName] = useState<string | undefined>(undefined);
-  const [schPdfExtractedText, setSchPdfExtractedText] = useState('');
-  const [isParsingPdf, setIsParsingPdf] = useState(false);
-  const [schPdfOcrProgress, setSchPdfOcrProgress] = useState<number | null>(null);
-  const [schAiPassword, setSchAiPassword] = useState('');
-  const [isAnalyzingSchPdf, setIsAnalyzingSchPdf] = useState(false);
+  const [schPdfFile, setSchPdfFile] = useState<File | null>(null);
+  const [isSavingScholarshipPdf, setIsSavingScholarshipPdf] = useState(false);
 
   // Announcement Modal states
   const [isAnnModalOpen, setIsAnnModalOpen] = useState(false);
@@ -897,9 +893,7 @@ export const AdminSection: React.FC = () => {
     setSchFundingSource(undefined);
     setSchPdfUrl(undefined);
     setSchPdfName(undefined);
-    setSchPdfExtractedText('');
-    setSchPdfOcrProgress(null);
-    setSchAiPassword('');
+    setSchPdfFile(null);
     setIsSchModalOpen(true);
   };
 
@@ -922,98 +916,21 @@ export const AdminSection: React.FC = () => {
     setSchFundingSource(sch.fundingSource);
     setSchPdfUrl(sch.pdfUrl);
     setSchPdfName(sch.pdfName);
-    setSchPdfExtractedText('');
-    setSchPdfOcrProgress(null);
-    setSchAiPassword('');
+    setSchPdfFile(null);
     setIsSchModalOpen(true);
   };
 
-  const handleScholarshipPdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleScholarshipPdfSelection = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
     if (!file) return;
-
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
       showToast('กรุณาเลือกไฟล์ PDF เท่านั้น', 'warning');
+      event.target.value = '';
       return;
     }
 
-    setIsParsingPdf(true);
-    setSchPdfOcrProgress(null);
-    setSchPdfExtractedText('');
-    setSchAiPassword('');
-    try {
-      const uploaded = await scholarshipService.uploadScholarshipPdf(file);
-      setSchPdfUrl(uploaded.url);
-      setSchPdfName(uploaded.name);
-
-      try {
-        const { scholarshipOcrService } = await import('../../services/scholarshipOcrService');
-        const result = await scholarshipOcrService.extractText(file, setSchPdfOcrProgress);
-        if (!result.text) throw new Error('ไม่พบข้อความในไฟล์ PDF');
-
-        setSchPdfExtractedText(result.text);
-        if (!schTitle.trim()) {
-          setSchTitle(file.name.replace(/\.pdf$/i, ''));
-        }
-        const method = result.method === 'ocr' ? 'OCR ในเบราว์เซอร์' : 'อ่านข้อความจาก PDF';
-        showToast(`${method}สำเร็จ ${result.pageCount} หน้า ตรวจข้อความแล้วเลือกวิเคราะห์ด้วย AI ได้`, 'success');
-      } catch (ocrError) {
-        console.error('อ่านหรือ OCR ไฟล์ประกาศทุนไม่สำเร็จ:', ocrError);
-        if (!schTitle.trim()) setSchTitle(file.name.replace(/\.pdf$/i, ''));
-        const message = ocrError instanceof Error ? ocrError.message : 'กรุณาลองไฟล์ PDF อื่น';
-        showToast(`แนบ PDF แล้ว แต่อ่านข้อความไม่สำเร็จ: ${message}`, 'warning');
-      }
-    } catch (err) {
-      console.error('Error uploading scholarship PDF:', err);
-      showToast('อัปโหลดไฟล์ PDF ไม่สำเร็จ', 'error');
-    } finally {
-      setIsParsingPdf(false);
-      setSchPdfOcrProgress(null);
-      e.target.value = '';
-    }
-  };
-
-  const handleAnalyzeScholarshipPdf = async () => {
-    if (!schPdfExtractedText || !schAiPassword || !currentUser?.email) {
-      showToast('กรุณาตรวจข้อความ OCR และกรอกรหัสผ่านเจ้าหน้าที่เพื่อยืนยัน', 'warning');
-      return;
-    }
-    if (currentUser.role !== 'admin' && currentUser.role !== 'officer') {
-      showToast('บัญชีนี้ไม่มีสิทธิ์ใช้ AI วิเคราะห์ประกาศทุน', 'error');
-      return;
-    }
-
-    setIsAnalyzingSchPdf(true);
-    try {
-      const result = await scholarshipAiService.parseScholarshipText(
-        schPdfExtractedText,
-        currentUser.email,
-        schAiPassword
-      );
-      if (!result.ok || !result.data) {
-        showToast(`AI วิเคราะห์ไม่สำเร็จ: ${result.error || 'กรุณาลองอีกครั้ง'}`, 'error');
-        return;
-      }
-
-      const data = result.data;
-      if (data.title) setSchTitle(data.title);
-      if (data.amount !== undefined) setSchAmount(data.amount || '');
-      if (data.totalSlots !== undefined) setSchSlots(data.totalSlots);
-      if (data.minGPAX !== undefined) setSchMinGPAX(data.minGPAX);
-      if (data.targetYears) setSchTargetYears(data.targetYears);
-      if (data.scope) setSchScope(data.scope);
-      if (data.term) setSchTerm(data.term);
-      if (data.startDate) setSchStartDate(data.startDate);
-      if (data.deadline) setSchDeadline(data.deadline);
-      if (data.description) setSchDesc(data.description);
-      if (data.requirements) setSchRequirements(data.requirements);
-      if (data.documents) setSchDocuments(data.documents);
-      if (data.fundingSource) setSchFundingSource(data.fundingSource);
-      showToast('AI กรอกข้อมูลจากข้อความ OCR แล้ว กรุณาตรวจทานก่อนสร้างประกาศทุน', 'success');
-    } finally {
-      setSchAiPassword('');
-      setIsAnalyzingSchPdf(false);
-    }
+    setSchPdfFile(file);
+    setSchPdfName(file.name);
   };
 
   const selectedSchYearPreset = SCHOLARSHIP_YEAR_PRESETS.find(
@@ -1022,6 +939,10 @@ export const AdminSection: React.FC = () => {
 
   const handleSaveSch = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!schPdfFile && !schPdfUrl) {
+      showToast('กรุณาแนบไฟล์ PDF ประกาศทุนก่อนบันทึก', 'warning');
+      return;
+    }
     if (!schTitle.trim()) {
       showToast('กรุณาระบุชื่อทุนการศึกษา', 'warning');
       return;
@@ -1043,46 +964,67 @@ export const AdminSection: React.FC = () => {
       return;
     }
 
-    if (editingSchId) {
-      const saved = await updateScholarship(editingSchId, {
-        title: schTitle.trim(),
-        amount: schAmount.trim(),
-        totalSlots: Number(schSlots),
-        minGPAX: Number(schMinGPAX),
-        targetYears: schTargetYears,
-        startDate: schStartDate,
-        deadline: schDeadline,
-        academicYear: getCurrentAcademicYear(),
-        term: schTerm,
-        scope: schScope,
-        status: schStatus,
-        description: schDesc.trim(),
-        requirements: schRequirements,
-        documents: schDocuments,
-        fundingSource: schFundingSource,
-        pdfUrl: schPdfUrl || '',
-        pdfName: schPdfName || ''
-      });
-      if (!saved) return;
-    } else {
-      createNewScholarship(schTitle.trim(), schAmount.trim(), Number(schSlots), {
-        minGPAX: Number(schMinGPAX),
-        targetYears: schTargetYears,
-        startDate: schStartDate,
-        deadline: schDeadline,
-        academicYear: getCurrentAcademicYear(),
-        term: schTerm,
-        scope: schScope,
-        status: schStatus,
-        description: schDesc.trim(),
-        requirements: schRequirements,
-        documents: schDocuments,
-        fundingSource: schFundingSource,
-        pdfUrl: schPdfUrl,
-        pdfName: schPdfName
-      });
+    setIsSavingScholarshipPdf(true);
+    try {
+      let pdfUrl = schPdfUrl;
+      let pdfName = schPdfName;
+      if (schPdfFile) {
+        const uploaded = await scholarshipService.uploadScholarshipPdf(schPdfFile);
+        pdfUrl = uploaded.url;
+        pdfName = uploaded.name;
+        setSchPdfUrl(uploaded.url);
+        setSchPdfName(uploaded.name);
+        setSchPdfFile(null);
+      }
+
+      if (editingSchId) {
+        const saved = await updateScholarship(editingSchId, {
+          title: schTitle.trim(),
+          amount: schAmount.trim(),
+          totalSlots: Number(schSlots),
+          minGPAX: Number(schMinGPAX),
+          targetYears: schTargetYears,
+          startDate: schStartDate,
+          deadline: schDeadline,
+          academicYear: getCurrentAcademicYear(),
+          term: schTerm,
+          scope: schScope,
+          status: schStatus,
+          description: schDesc.trim(),
+          requirements: schRequirements,
+          documents: schDocuments,
+          fundingSource: schFundingSource,
+          pdfUrl,
+          pdfName
+        });
+        if (!saved) return;
+      } else {
+        const saved = await createNewScholarship(schTitle.trim(), schAmount.trim(), Number(schSlots), {
+          minGPAX: Number(schMinGPAX),
+          targetYears: schTargetYears,
+          startDate: schStartDate,
+          deadline: schDeadline,
+          academicYear: getCurrentAcademicYear(),
+          term: schTerm,
+          scope: schScope,
+          status: schStatus,
+          description: schDesc.trim(),
+          requirements: schRequirements,
+          documents: schDocuments,
+          fundingSource: schFundingSource,
+          pdfUrl,
+          pdfName
+        });
+        if (!saved) return;
+      }
+      setIsSchModalOpen(false);
+    } catch (error) {
+      console.error('บันทึกไฟล์ PDF ประกาศทุนไม่สำเร็จ:', error);
+      const message = error instanceof Error ? error.message : 'เกิดข้อผิดพลาดที่ไม่ทราบสาเหตุ';
+      showToast(`บันทึกไฟล์ PDF ไม่สำเร็จ: ${message}`, 'error');
+    } finally {
+      setIsSavingScholarshipPdf(false);
     }
-    setIsSchModalOpen(false);
   };
 
   const handleDeleteSch = (id: string, title: string) => {
@@ -2787,8 +2729,20 @@ export const AdminSection: React.FC = () => {
 
         {/* TAB 2: SCHOLARSHIPS CMS */}
         {activeTab === 'scholarships' && (() => {
-          const internalSchs = scholarships.filter(s => s.scope === 'internal');
-          const externalSchs = scholarships.filter(s => s.scope === 'external');
+          const normalizedSearch = scholarshipSearchTerm.trim().toLocaleLowerCase();
+          const matchingScholarships = scholarships.filter(sch => {
+            if (!normalizedSearch) return true;
+            return [
+              sch.title,
+              sch.id,
+              sch.scopeName,
+              sch.categoryName,
+              sch.description,
+              sch.fundingSource
+            ].some(value => value.toLocaleLowerCase().includes(normalizedSearch));
+          });
+          const internalSchs = matchingScholarships.filter(s => s.scope === 'internal');
+          const externalSchs = matchingScholarships.filter(s => s.scope === 'external');
 
           const renderSchCard = (sch: Scholarship) => {
             let statusBg = '#DCFCE7';
@@ -3052,6 +3006,34 @@ export const AdminSection: React.FC = () => {
 
           return (
             <div className="admin-tab-pane admin-scholarship-pane">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+                <div style={{ position: 'relative', flex: '1 1 300px', maxWidth: 480 }}>
+                  <Search
+                    size={17}
+                    aria-hidden="true"
+                    style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }}
+                  />
+                  <input
+                    type="search"
+                    className="form-input-light"
+                    aria-label="ค้นหาประกาศทุนการศึกษา"
+                    placeholder="ค้นหาชื่อทุน รายละเอียด หรือประเภททุน..."
+                    value={scholarshipSearchTerm}
+                    onChange={event => setScholarshipSearchTerm(event.target.value)}
+                    style={{ width: '100%', height: 42, paddingLeft: 40, borderRadius: 8, boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div style={{ flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => handleOpenNewSch()}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 42, padding: '0 14px' }}
+                  >
+                    <Plus size={16} /> เพิ่มทุน
+                  </button>
+                </div>
+              </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
                 <div>
                   <h3 style={{ margin: 0, fontSize: '1.25rem', color: 'var(--navy-900)', fontWeight: 700 }}>
@@ -3099,15 +3081,6 @@ export const AdminSection: React.FC = () => {
                     <span className="scope-block-badge internal" style={{ margin: 0, fontWeight: 700, minWidth: '32px', textAlign: 'center', justifyContent: 'center' }}>
                       {internalSchs.length}
                     </span>
-
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => handleOpenNewSch('internal')}
-                      style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, height: 36, padding: '0 14px' }}
-                    >
-                      <span>+</span> เพิ่มทุนภายใน
-                    </button>
                   </div>
 
                   <div className="admin-cards-grid">
@@ -3115,7 +3088,7 @@ export const AdminSection: React.FC = () => {
                       internalSchs.map(sch => renderSchCard(sch))
                     ) : (
                       <div style={{ gridColumn: '1 / -1', padding: '32px', textAlign: 'center', color: 'var(--text-muted)', background: 'var(--surface-ground)', borderRadius: '12px' }}>
-                        ยังไม่มีประกาศทุนภายใน
+                        {normalizedSearch ? 'ไม่พบทุนภายในที่ตรงกับคำค้นหา' : 'ยังไม่มีประกาศทุนภายใน'}
                       </div>
                     )}
                   </div>
@@ -3129,15 +3102,6 @@ export const AdminSection: React.FC = () => {
                     <span className="scope-block-badge external" style={{ margin: 0, fontWeight: 700, minWidth: '32px', textAlign: 'center', justifyContent: 'center' }}>
                       {externalSchs.length}
                     </span>
-
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => handleOpenNewSch('external')}
-                      style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, height: 36, padding: '0 14px' }}
-                    >
-                      <span>+</span> เพิ่มทุนภายนอก
-                    </button>
                   </div>
 
                   <div className="admin-cards-grid">
@@ -3145,7 +3109,7 @@ export const AdminSection: React.FC = () => {
                       externalSchs.map(sch => renderSchCard(sch))
                     ) : (
                       <div style={{ gridColumn: '1 / -1', padding: '32px', textAlign: 'center', color: 'var(--text-muted)', background: 'var(--surface-ground)', borderRadius: '12px' }}>
-                        ยังไม่มีประกาศทุนภายนอก
+                        {normalizedSearch ? 'ไม่พบทุนภายนอกที่ตรงกับคำค้นหา' : 'ยังไม่มีประกาศทุนภายนอก'}
                       </div>
                     )}
                   </div>
@@ -4945,116 +4909,66 @@ export const AdminSection: React.FC = () => {
                     ? 'เพิ่มประกาศทุนภายนอกใหม่'
                     : 'เพิ่มประกาศทุนภายในใหม่'}
               </h3>
-              <button className="modal-close-btn" onClick={() => setIsSchModalOpen(false)}>&times;</button>
+              <button
+                className="modal-close-btn"
+                onClick={() => setIsSchModalOpen(false)}
+                disabled={isSavingScholarshipPdf}
+              >
+                &times;
+              </button>
             </div>
 
             <form onSubmit={handleSaveSch}>
               <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <div
-                  style={{
-                    background: '#f0fdf4',
-                    border: '1.5px dashed #86efac',
-                    borderRadius: '12px',
-                    padding: '14px 16px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: '0.88rem', color: '#166534' }}>
-                      <FileText size={16} />
-                      <span>อัปโหลด PDF ประกาศทุน (OCR ในเบราว์เซอร์ + AI ช่วยกรอกข้อมูล)</span>
-                    </div>
-                    <label
-                      className="btn btn-secondary btn-sm"
-                      style={{
-                        cursor: isParsingPdf ? 'wait' : 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        margin: 0
-                      }}
-                    >
-                      <Upload size={14} />
-                      <span>
-                        {isParsingPdf
-                          ? schPdfOcrProgress === null
-                            ? 'กำลังอ่านข้อความ PDF...'
-                            : `กำลัง OCR ในเครื่อง ${Math.round(schPdfOcrProgress * 100)}%`
-                          : 'เลือกไฟล์ PDF'}
-                      </span>
-                      <input
-                        type="file"
-                        accept=".pdf,application/pdf"
-                        onChange={handleScholarshipPdfUpload}
-                        disabled={isParsingPdf || isAnalyzingSchPdf}
-                        style={{ display: 'none' }}
-                      />
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                  <div className="form-group">
+                    <label style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--navy-800)' }}>
+                      ประเภทแหล่งทุน
                     </label>
+                    <select
+                      className="form-input-light"
+                      value={schScope}
+                      onChange={(e) => setSchScope(e.target.value as 'internal' | 'external')}
+                    >
+                      <option value="internal">ทุนภายในภาควิชาคณิตศาสตร์</option>
+                      <option value="external">ทุนภายนอก / องค์กรเครือข่าย</option>
+                    </select>
                   </div>
 
-                  {schPdfUrl && (
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: '0.8rem', color: '#15803d', background: '#ffffff', padding: '6px 10px', borderRadius: 8, border: '1px solid #bbf7d0' }}>
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        แนบไฟล์แล้ว: <strong>{schPdfName || 'ประกาศทุน.pdf'}</strong>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSchPdfUrl(undefined);
-                          setSchPdfName(undefined);
-                          setSchPdfExtractedText('');
-                          setSchAiPassword('');
-                        }}
-                        style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600 }}
-                      >
-                        ลบไฟล์แนบ
-                      </button>
-                    </div>
-                  )}
+                  <div className="form-group">
+                    <label style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--navy-800)' }}>
+                      สถานะการเปิดรับ
+                    </label>
+                    <select
+                      className="form-input-light"
+                      value={schStatus}
+                      onChange={(e) => setSchStatus(e.target.value as 'open' | 'closed' | 'closing_soon')}
+                    >
+                      <option value="open">เปิด (ระบบเปิด-ปิดตามวันรับสมัครอัตโนมัติ)</option>
+                      <option value="closed">ปิดรับสมัคร (ปิดไว้แม้อยู่ในช่วงวันรับสมัคร)</option>
+                    </select>
+                  </div>
+                </div>
 
-                  {schPdfExtractedText && (
-                    <details style={{ background: '#ffffff', border: '1px solid #bbf7d0', borderRadius: 8, padding: '8px 10px' }}>
-                      <summary style={{ cursor: 'pointer', color: '#166534', fontSize: '0.82rem', fontWeight: 600 }}>
-                        ดูข้อความที่อ่านได้ (ตรวจทานก่อนกรอก)
-                      </summary>
-                      <textarea
-                        value={schPdfExtractedText}
-                        readOnly
-                        rows={8}
-                        aria-label="ข้อความที่อ่านได้จาก PDF"
-                        style={{ width: '100%', marginTop: 8, resize: 'vertical', fontSize: '0.8rem' }}
-                      />
-                      <p style={{ margin: '8px 0', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                        หากเลือกใช้ AI ระบบจะส่งเฉพาะข้อความ OCR ไปยัง Gemini ไม่ส่งไฟล์ PDF โดยตรง และต้องยืนยันรหัสผ่านเจ้าหน้าที่ทุกครั้ง
-                      </p>
-                      <label style={{ display: 'block', marginBottom: 4, fontSize: '0.8rem', fontWeight: 600 }}>
-                        ยืนยันรหัสผ่านเจ้าหน้าที่
-                      </label>
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        <input
-                          type="password"
-                          className="form-input-light"
-                          autoComplete="current-password"
-                          aria-label="ยืนยันรหัสผ่านเจ้าหน้าที่เพื่อใช้ AI"
-                          placeholder="กรอกรหัสผ่านเพื่อวิเคราะห์ครั้งนี้"
-                          value={schAiPassword}
-                          onChange={event => setSchAiPassword(event.target.value)}
-                          disabled={isAnalyzingSchPdf}
-                          style={{ flex: '1 1 220px' }}
-                        />
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={handleAnalyzeScholarshipPdf}
-                          disabled={!schAiPassword || isAnalyzingSchPdf}
-                        >
-                          {isAnalyzingSchPdf ? 'AI กำลังวิเคราะห์...' : 'วิเคราะห์และกรอกข้อมูล'}
-                        </button>
-                      </div>
-                    </details>
-                  )}
+                <div className="form-group">
+                  <label style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--navy-800)' }}>
+                    เอกสารประกาศทุน (PDF) <span style={{ color: '#dc2626' }}>*</span>
+                  </label>
+                  <input
+                    type="file"
+                    className="form-input-light"
+                    accept=".pdf,application/pdf"
+                    onChange={handleScholarshipPdfSelection}
+                    required={!schPdfUrl && !schPdfFile}
+                    disabled={isSavingScholarshipPdf}
+                  />
+                  <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+                    {schPdfFile
+                      ? `ไฟล์ที่เลือก: ${schPdfFile.name}`
+                      : schPdfUrl
+                        ? `ไฟล์ปัจจุบัน: ${schPdfName || 'เอกสารประกาศทุน.pdf'}`
+                        : 'แนบไฟล์ PDF เพื่อให้นักศึกษาเปิดดูรายละเอียดทุน'}
+                  </span>
                 </div>
 
                 <div className="form-group">
@@ -5144,36 +5058,6 @@ export const AdminSection: React.FC = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
                   <div className="form-group">
                     <label style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--navy-800)' }}>
-                      ประเภทแหล่งทุน
-                    </label>
-                    <select 
-                      className="form-input-light"
-                      value={schScope}
-                      onChange={(e) => setSchScope(e.target.value as 'internal' | 'external')}
-                    >
-                      <option value="internal">ทุนภายในภาควิชาคณิตศาสตร์</option>
-                      <option value="external">ทุนภายนอก / องค์กรเครือข่าย</option>
-                    </select>
-                  </div>
-
-                  <div className="form-group">
-                    <label style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--navy-800)' }}>
-                      สถานะการเปิดรับ
-                    </label>
-                    <select 
-                      className="form-input-light"
-                      value={schStatus}
-                      onChange={(e) => setSchStatus(e.target.value as 'open' | 'closed' | 'closing_soon')}
-                    >
-                      <option value="open">เปิด (ระบบเปิด-ปิดตามวันรับสมัครอัตโนมัติ)</option>
-                      <option value="closed">ปิดรับสมัคร (ปิดไว้แม้อยู่ในช่วงวันรับสมัคร)</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-                  <div className="form-group">
-                    <label style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--navy-800)' }}>
                       ปีการศึกษา (อิงตามปีปฏิทิน)
                     </label>
                     <input
@@ -5248,14 +5132,18 @@ export const AdminSection: React.FC = () => {
                   type="button" 
                   className="btn btn-secondary" 
                   onClick={() => setIsSchModalOpen(false)}
+                  disabled={isSavingScholarshipPdf}
                 >
                   ยกเลิก
                 </button>
                 <button 
                   type="submit" 
                   className="btn btn-primary"
+                  disabled={isSavingScholarshipPdf}
                 >
-                  {editingSchId ? 'บันทึกการแก้ไข' : 'สร้างประกาศทุน'}
+                  {isSavingScholarshipPdf
+                    ? 'กำลังบันทึก...'
+                    : editingSchId ? 'บันทึกการแก้ไข' : 'สร้างประกาศทุน'}
                 </button>
               </div>
             </form>
