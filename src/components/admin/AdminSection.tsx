@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   Pencil, 
   Trash2, 
@@ -123,10 +124,15 @@ export const AdminSection: React.FC = () => {
     const savedTab = localStorage.getItem('KMUTNB_ADMIN_ACTIVE_TAB');
     return ADMIN_TABS.find(tab => tab === savedTab) || 'applications';
   });
+  const [adminNavSlot, setAdminNavSlot] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     localStorage.setItem('KMUTNB_ADMIN_ACTIVE_TAB', activeTab);
   }, [activeTab]);
+
+  useEffect(() => {
+    setAdminNavSlot(document.getElementById('admin-navbar-tabs-slot'));
+  }, []);
 
   // กันเปิดแท็บที่ไม่มีสิทธิ์ (เช่น แท็บที่จำไว้จากบัญชีก่อนหน้า)
   useEffect(() => {
@@ -1449,12 +1455,13 @@ export const AdminSection: React.FC = () => {
   return (
     <section id="adminSection" className="admin-section admin-dashboard" style={{ minHeight: 'calc(100vh - 160px)', background: 'var(--surface-ground)', paddingTop: 14, paddingBottom: 60, borderTop: '1px solid var(--border-light, #e2e8f0)' }}>
       <div className="container" style={{ paddingTop: 0 }}>
-        <div className="admin-console-layout">
-        {/* Navigation Tabs for CMS */}
-        <div className="admin-tabs" role="tablist" aria-label="เมนูจัดการเว็บไซต์" aria-orientation="vertical">
+        {adminNavSlot && createPortal(
+        <div className="admin-tabs admin-nav-root" role="tablist" aria-label="เมนูจัดการเว็บไซต์" aria-orientation="horizontal">
           <button
             className="admin-tab-button"
             role="tab"
+            aria-label="จัดการใบสมัคร"
+            title="จัดการใบสมัคร"
             aria-selected={activeTab === 'applications'}
             data-active={activeTab === 'applications'}
             onClick={() => setActiveTab('applications')}
@@ -1477,7 +1484,7 @@ export const AdminSection: React.FC = () => {
             }}
           >
             <FileText size={15} />
-            <span>จัดการใบสมัคร</span>
+            <span>ใบสมัคร</span>
             <span className="admin-tab-count" style={{
               background: activeTab === 'applications' ? 'rgba(255,255,255,0.25)' : '#E2E8F0',
               color: activeTab === 'applications' ? 'white' : '#475569',
@@ -1495,6 +1502,8 @@ export const AdminSection: React.FC = () => {
           <button
             className="admin-tab-button"
             role="tab"
+            aria-label="จัดการประกาศทุน"
+            title="จัดการประกาศทุน"
             aria-selected={activeTab === 'scholarships'}
             data-active={activeTab === 'scholarships'}
             onClick={() => setActiveTab('scholarships')}
@@ -1517,7 +1526,7 @@ export const AdminSection: React.FC = () => {
             }}
           >
             <GraduationCap size={15} />
-            <span>จัดการประกาศทุน</span>
+            <span>ทุน</span>
             <span className="admin-tab-count" style={{
               background: activeTab === 'scholarships' ? 'rgba(255,255,255,0.25)' : '#E2E8F0',
               color: activeTab === 'scholarships' ? 'white' : '#475569',
@@ -1533,6 +1542,8 @@ export const AdminSection: React.FC = () => {
           <button
             className="admin-tab-button"
             role="tab"
+            aria-label="ข่าวสาร & ประกาศ"
+            title="ข่าวสาร & ประกาศ"
             aria-selected={activeTab === 'news'}
             data-active={activeTab === 'news'}
             onClick={() => setActiveTab('news')}
@@ -1555,7 +1566,7 @@ export const AdminSection: React.FC = () => {
             }}
           >
             <Bell size={15} />
-            <span>ข่าวสาร & ประกาศ</span>
+            <span>ข่าว</span>
             <span className="admin-tab-count" style={{
               background: activeTab === 'news' ? 'rgba(255,255,255,0.25)' : '#E2E8F0',
               color: activeTab === 'news' ? 'white' : '#475569',
@@ -1571,6 +1582,8 @@ export const AdminSection: React.FC = () => {
           <button
             className="admin-tab-button"
             role="tab"
+            aria-label="คำถามที่พบบ่อย"
+            title="คำถามที่พบบ่อย"
             aria-selected={activeTab === 'faq'}
             data-active={activeTab === 'faq'}
             onClick={() => setActiveTab('faq')}
@@ -1593,7 +1606,7 @@ export const AdminSection: React.FC = () => {
             }}
           >
             <HelpCircle size={15} />
-            <span>คำถามที่พบบ่อย</span>
+            <span>FAQ</span>
             <span className="admin-tab-count" style={{
               background: activeTab === 'faq' ? 'rgba(255,255,255,0.25)' : '#E2E8F0',
               color: activeTab === 'faq' ? 'white' : '#475569',
@@ -1609,6 +1622,8 @@ export const AdminSection: React.FC = () => {
           <button
             className="admin-tab-button"
             role="tab"
+            aria-label="เอกสาร & PDF"
+            title="เอกสาร & PDF"
             aria-selected={activeTab === 'downloads'}
             data-active={activeTab === 'downloads'}
             onClick={() => setActiveTab('downloads')}
@@ -1631,7 +1646,7 @@ export const AdminSection: React.FC = () => {
             }}
           >
             <FileDown size={15} />
-            <span>เอกสาร & PDF</span>
+            <span>เอกสาร</span>
             <span className="admin-tab-count" style={{
               background: activeTab === 'downloads' ? 'rgba(255,255,255,0.25)' : '#E2E8F0',
               color: activeTab === 'downloads' ? 'white' : '#475569',
@@ -1647,6 +1662,8 @@ export const AdminSection: React.FC = () => {
           <button
             className="admin-tab-button"
             role="tab"
+            aria-label="คะแนนประเมิน"
+            title="คะแนนประเมิน"
             aria-selected={activeTab === 'ratings'}
             data-active={activeTab === 'ratings'}
             onClick={() => setActiveTab('ratings')}
@@ -1669,7 +1686,7 @@ export const AdminSection: React.FC = () => {
             }}
           >
             <Star size={15} />
-            <span>คะแนนประเมิน</span>
+            <span>คะแนน</span>
             <span className="admin-tab-count" style={{
               background: activeTab === 'ratings' ? 'rgba(255,255,255,0.25)' : '#E2E8F0',
               color: activeTab === 'ratings' ? 'white' : '#475569',
@@ -1685,6 +1702,8 @@ export const AdminSection: React.FC = () => {
           <button
             className="admin-tab-button"
             role="tab"
+            aria-label="แจ้งเตือนอีเมล"
+            title="แจ้งเตือนอีเมล"
             aria-selected={activeTab === 'email'}
             data-active={activeTab === 'email'}
             onClick={() => setActiveTab('email')}
@@ -1707,7 +1726,7 @@ export const AdminSection: React.FC = () => {
             }}
           >
             <Mail size={15} />
-            <span>แจ้งเตือนอีเมล</span>
+            <span>อีเมล</span>
           </button>
           </>
           )}
@@ -1715,6 +1734,8 @@ export const AdminSection: React.FC = () => {
           <button
             className="admin-tab-button"
             role="tab"
+            aria-label="จัดการบัญชี"
+            title="จัดการบัญชี"
             aria-selected={activeTab === 'accounts'}
             data-active={activeTab === 'accounts'}
             onClick={() => setActiveTab('accounts')}
@@ -1737,12 +1758,14 @@ export const AdminSection: React.FC = () => {
             }}
           >
             <ShieldCheck size={15} />
-            <span>จัดการบัญชี</span>
+            <span>บัญชี</span>
           </button>
           )}
 
-        </div>
-
+        </div>,
+        adminNavSlot
+        )}
+        <div className="admin-console-layout">
         <div className="admin-console-content">
         {/* TAB 1: APPLICATIONS MANAGEMENT */}
         {activeTab === 'applications' && (
@@ -2017,6 +2040,7 @@ export const AdminSection: React.FC = () => {
               {(filterType !== 'all' || filterScope !== 'all' || filterStudentYear !== 'all' || filterRound !== 'all') && (
                 <button
                   type="button"
+                  className="application-filter-reset"
                   onClick={() => {
                     setFilterType('all');
                     setFilterScope('all');

@@ -57,7 +57,7 @@ export const Navbar: React.FC = () => {
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isStaffProfilePageOpen, setIsStaffProfilePageOpen] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
-  const [isPersonalInfoModalOpen, setIsPersonalInfoModalOpen] = useState(false);
+  const [shouldScrollToPersonalInfo, setShouldScrollToPersonalInfo] = useState(false);
   // แสดงข้อความเตือนใต้ช่องหลังกดบันทึกครั้งแรก (ก่อนหน้านั้นไม่เตือน จะได้ไม่แดงทั้งฟอร์มตั้งแต่เปิด)
   const [showPersonalErrors, setShowPersonalErrors] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
@@ -179,6 +179,28 @@ export const Navbar: React.FC = () => {
         return;
       }
 
+      const errors = validatePersonalInfo(personalForm);
+      const errorKeys = Object.keys(errors);
+      if (errorKeys.length > 0) {
+        setShowPersonalErrors(true);
+        showToast(`กรอกข้อมูลไม่ครบหรือไม่ถูกต้อง ${errorKeys.length} ช่อง กรุณาตรวจสอบช่องที่เป็นสีแดง`, 'warning');
+        window.setTimeout(() => {
+          const first = document.querySelector<HTMLElement>(`[data-field="${errorKeys[0]}"]`);
+          first?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          if (first && first.tagName !== 'DIV') first.focus({ preventScroll: true });
+        }, 50);
+        return;
+      }
+
+      const hasFamilyIncome = String(personalForm.fatherIncome).trim() !== '' ||
+        String(personalForm.motherIncome).trim() !== '';
+      const toAmount = (value: number | string) => {
+        const amount = Number(value);
+        return Number.isFinite(amount) ? Math.max(0, Math.floor(amount)) : 0;
+      };
+      const familyIncome = hasFamilyIncome
+        ? toAmount(personalForm.fatherIncome) + toAmount(personalForm.motherIncome)
+        : '';
       updateCurrentUser({
         name: trimmedName,
         email: trimmedEmail,
@@ -186,7 +208,8 @@ export const Navbar: React.FC = () => {
         major: profileForm.major.trim(),
         year: calculateStudentYear(currentUser.studentId, profileForm.year),
         gpax: gpaxNum,
-        avatarUrl: profileForm.avatarUrl || null
+        avatarUrl: profileForm.avatarUrl || null,
+        personalInfo: { ...personalForm, familyIncome }
       });
 
       setIsProfileMenuOpen(false);
@@ -211,49 +234,25 @@ export const Navbar: React.FC = () => {
     setIsEditingProfile(false);
   };
 
-  // บันทึกข้อมูลประกอบการพิจารณาทุนแยกจากข้อมูลส่วนตัว
-  const handleSavePersonalInfo = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!currentUser) return;
-
-    const errors = validatePersonalInfo(personalForm);
-    const errorKeys = Object.keys(errors);
-    if (errorKeys.length > 0) {
-      setShowPersonalErrors(true);
-      showToast(`กรอกข้อมูลไม่ครบหรือไม่ถูกต้อง ${errorKeys.length} ช่อง กรุณาตรวจสอบช่องที่เป็นสีแดง`, 'warning');
-      // เลื่อนไปที่ช่องแรกที่ผิด
-      window.setTimeout(() => {
-        const first = document.querySelector<HTMLElement>(`[data-field="${errorKeys[0]}"]`);
-        first?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        if (first && 'focus' in first && first.tagName !== 'DIV') first.focus({ preventScroll: true });
-      }, 50);
-      return;
-    }
-    const hasFamilyIncome = String(personalForm.fatherIncome).trim() !== '' ||
-      String(personalForm.motherIncome).trim() !== '';
-    const toAmount = (value: number | string) => {
-      const amount = Number(value);
-      return Number.isFinite(amount) ? Math.max(0, Math.floor(amount)) : 0;
-    };
-    const familyIncome = hasFamilyIncome
-      ? toAmount(personalForm.fatherIncome) + toAmount(personalForm.motherIncome)
-      : '';
-    updateCurrentUser({ personalInfo: { ...personalForm, familyIncome } });
-    setIsPersonalInfoModalOpen(false);
-  };
-
-  const openPersonalInfoModal = () => {
+  const openStudentProfileEditor = () => {
     setPersonalForm(
       currentUser?.personalInfo ? normalizePersonalInfo(currentUser.personalInfo) : createEmptyPersonalInfo()
     );
     setShowPersonalErrors(false);
     setIsProfileMenuOpen(false);
-    setIsPersonalInfoModalOpen(true);
+    setShouldScrollToPersonalInfo(true);
+    setIsEditingProfile(true);
   };
 
-  // เปิดหน้า "ข้อมูลประกอบการพิจารณาทุน" จากที่อื่น (เช่น ปุ่มในฟอร์มสมัครทุน)
   useEffect(() => {
-    const handleOpenPersonalInfo = () => openPersonalInfoModal();
+    if (!isEditingProfile || !shouldScrollToPersonalInfo) return;
+    document.getElementById('student-personal-info-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setShouldScrollToPersonalInfo(false);
+  }, [isEditingProfile, shouldScrollToPersonalInfo]);
+
+  // เปิดฟอร์มโปรไฟล์นักศึกษาไปยังส่วนข้อมูลประกอบการพิจารณาทุน
+  useEffect(() => {
+    const handleOpenPersonalInfo = () => openStudentProfileEditor();
     window.addEventListener('kmutnb:open-personal-info', handleOpenPersonalInfo);
     return () => window.removeEventListener('kmutnb:open-personal-info', handleOpenPersonalInfo);
   });
@@ -296,6 +295,22 @@ export const Navbar: React.FC = () => {
   return (
     <header className="site-header">
       <div className="container header-inner">
+        {!(isStaffMode && !isPreviewMode) && (
+          <button
+            className="mobile-menu-toggle"
+            onClick={() => {
+              const nav = document.querySelector('.nav-links');
+              nav?.classList.toggle('mobile-open');
+            }}
+            aria-label="Toggle mobile menu"
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
+        )}
         <div
           className="brand-wrapper"
           onClick={() => (isStaffMode && !isPreviewMode) ? window.scrollTo({ top: 0, behavior: 'smooth' }) : scrollToSection('hero')}
@@ -308,37 +323,38 @@ export const Navbar: React.FC = () => {
             className="brand-logo-img"
           />
           <div className="brand-text">
-            <span className="brand-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span>
-                {(isStaffMode && !isPreviewMode) ? 'ระบบจัดการเว็บไซต์และทุนการศึกษา (Staff Portal)' : 'ระบบทุนการศึกษา ภาควิชาคณิตศาสตร์'}
+            {!(isStaffMode && !isPreviewMode) && (
+              <>
+                <span className="brand-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span>ระบบทุนการศึกษา ภาควิชาคณิตศาสตร์</span>
+                  <span
+                    style={{
+                      fontSize: '0.68rem',
+                      fontWeight: 600,
+                      padding: '2px 8px',
+                      borderRadius: 9999,
+                      background: '#ecfdf5',
+                      color: '#047857',
+                      border: '1px solid #a7f3d0',
+                      letterSpacing: '0.02em',
+                      lineHeight: 1.4,
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    beta 1.4
+                  </span>
+                </span>
+              <span className="brand-subtitle">
+                คณะวิทยาศาสตร์ประยุกต์ มหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ
               </span>
-              <span
-                style={{
-                  fontSize: '0.68rem',
-                  fontWeight: 600,
-                  padding: '2px 8px',
-                  borderRadius: 9999,
-                  background: '#ecfdf5',
-                  color: '#047857',
-                  border: '1px solid #a7f3d0',
-                  letterSpacing: '0.02em',
-                  lineHeight: 1.4,
-                  whiteSpace: 'nowrap'
-                }}
-              >
-                beta 1.3
-              </span>
-            </span>
-            <span className="brand-subtitle">
-              {(isStaffMode && !isPreviewMode) ? 'ภาควิชาคณิตศาสตร์ คณะวิทยาศาสตร์ประยุกต์ มจพ.' : 'คณะวิทยาศาสตร์ประยุกต์ มหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ'}
-            </span>
+              </>
+            )}
           </div>
         </div>
 
-        <nav>
+        <nav className={isStaffMode && !isPreviewMode ? 'admin-header-nav' : undefined}>
           {isStaffMode && !isPreviewMode ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            </div>
+            <div id="admin-navbar-tabs-slot" className="admin-navbar-tabs-slot" />
           ) : (
             <>
               {/* Desktop Nav */}
@@ -348,32 +364,14 @@ export const Navbar: React.FC = () => {
                   <li><button className="nav-item" onClick={() => { openMyApplications(); document.querySelector('.nav-links')?.classList.remove('mobile-open'); }}>สถานะใบสมัคร</button></li>
                 )}
                 <li><button className="nav-item" onClick={() => { scrollToSection('scholarships'); document.querySelector('.nav-links')?.classList.remove('mobile-open'); }}>ทุนการศึกษา</button></li>
-                <li><button className="nav-item" onClick={() => { scrollToSection('downloads'); document.querySelector('.nav-links')?.classList.remove('mobile-open'); }}>เอกสาร</button></li>
                 <li><button className="nav-item" onClick={() => { scrollToSection('news'); document.querySelector('.nav-links')?.classList.remove('mobile-open'); }}>ข่าวสาร</button></li>
+                <li><button className="nav-item" onClick={() => { scrollToSection('downloads'); document.querySelector('.nav-links')?.classList.remove('mobile-open'); }}>เอกสาร</button></li>
               </ul>
             </>
           )}
         </nav>
 
         <div className="header-actions">
-          {/* Mobile Menu Toggle (Only visible on small screens) */}
-          {!(isStaffMode && !isPreviewMode) && (
-            <button 
-              className="mobile-menu-toggle"
-              onClick={() => {
-                const nav = document.querySelector('.nav-links');
-                nav?.classList.toggle('mobile-open');
-              }}
-              aria-label="Toggle mobile menu"
-            >
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="3" y1="12" x2="21" y2="12"></line>
-                <line x1="3" y1="6" x2="21" y2="6"></line>
-                <line x1="3" y1="18" x2="21" y2="18"></line>
-              </svg>
-            </button>
-          )}
-
           {/* Not logged in: Show Login button */}
           {!currentUser ? (
             <button
@@ -402,11 +400,7 @@ export const Navbar: React.FC = () => {
                 type="button"
                 data-profile-menu-trigger="true"
                 onClick={() => {
-                  if (isStudent) {
-                    setIsProfileMenuOpen(prev => !prev);
-                  } else {
-                    setIsStaffProfilePageOpen(true);
-                  }
+                  setIsProfileMenuOpen(prev => !prev);
                   setIsEditingProfile(false);
                 }}
                 aria-label="เปิดเมนูโปรไฟล์"
@@ -449,7 +443,7 @@ export const Navbar: React.FC = () => {
                 </span>
               </button>
 
-              {isStudent && isProfileMenuOpen && (
+              {isProfileMenuOpen && (
                 <div
                   data-profile-menu-root="true"
                   style={{
@@ -496,12 +490,6 @@ export const Navbar: React.FC = () => {
                           <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
                             {formatMajorShortName(currentUser.major)}
                           </span>
-                          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                            {currentUser.gpax !== undefined ? (
-                              <>GPAX: <strong>{Number(currentUser.gpax).toFixed(2)}</strong> • </>
-                            ) : null}
-                            {calculateStudentYear(currentUser.studentId, currentUser.year)}
-                          </span>
                         </div>
                       ) : (
                         <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: 2 }}>
@@ -536,67 +524,42 @@ export const Navbar: React.FC = () => {
                       <span>{isStudent ? 'ข้อมูลส่วนตัวนักศึกษา' : 'แก้ไขข้อมูลส่วนตัว'}</span>
                     </button>
 
-                    {isStudent && (
-                      <button
-                        type="button"
-                        onClick={openPersonalInfoModal}
-                        style={{
-                          background: 'transparent',
-                          border: 'none',
-                          padding: '8px 12px',
-                          textAlign: 'left',
-                           fontSize: '0.82rem',
-                          color: 'var(--text-main)',
-                          cursor: 'pointer',
-                          borderRadius: '8px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 8,
-                          fontWeight: 600
-                        }}
-                        onMouseEnter={(e) => e.currentTarget.style.background = 'var(--surface-alt)'}
-                        onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
-                      >
-                        <span>📋</span>
-                        <span>ข้อมูลประกอบการพิจารณาทุน</span>
-                      </button>
-                    )}
-
-                    {isStudent && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCurrentPassword('');
-                          setNewPassword('');
-                          setConfirmNewPassword('');
-                          setIsChangingPassword(true);
-                          setIsProfileMenuOpen(false);
-                        }}
-                        style={{
-                          background: 'transparent',
-                          border: 'none',
-                          padding: '8px 12px',
-                          textAlign: 'left',
-                          fontSize: '0.82rem',
-                          color: 'var(--text-main)',
-                          cursor: 'pointer',
-                          borderRadius: '8px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 8,
-                          fontWeight: 600
-                        }}
-                        onMouseEnter={(e) => e.currentTarget.style.background = 'var(--surface-alt)'}
-                        onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
-                      >
-                        <span>🔒</span>
-                        <span>เปลี่ยนรหัสผ่าน</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrentPassword('');
+                        setNewPassword('');
+                        setConfirmNewPassword('');
+                        setIsChangingPassword(true);
+                        setIsProfileMenuOpen(false);
+                      }}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        padding: '8px 12px',
+                        textAlign: 'left',
+                        fontSize: '0.82rem',
+                        color: 'var(--text-main)',
+                        cursor: 'pointer',
+                        borderRadius: '8px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        fontWeight: 600
+                      }}
+                      onMouseEnter={(e) => e.currentTarget.style.background = 'var(--surface-alt)'}
+                      onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+                    >
+                      <span>🔒</span>
+                      <span>เปลี่ยนรหัสผ่าน</span>
+                    </button>
 
                     <button
                       type="button"
-                      onClick={openLogoutModal}
+                      onClick={() => {
+                        setIsProfileMenuOpen(false);
+                        openLogoutModal();
+                      }}
                       style={{
                         background: 'transparent',
                         border: 'none',
@@ -847,8 +810,8 @@ export const Navbar: React.FC = () => {
       )}
 
       {/* Edit Profile Modal */}
-      {isEditingProfile && isStudent && typeof document !== 'undefined' && createPortal(
-        <div className="staff-profile-overlay">
+      {isEditingProfile && currentUser && typeof document !== 'undefined' && createPortal(
+        <div className="staff-profile-overlay profile-edit-overlay">
           <div
             className={`staff-profile-edit-dialog${isStudent ? ' student-profile-edit-dialog' : ''}`}
             data-profile-menu-root="true"
@@ -1022,35 +985,38 @@ export const Navbar: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* ข้อมูลเชิงลึก (ที่อยู่ ครอบครัว เงินทุน กิจกรรม) แยกไปที่เมนู "ข้อมูลประกอบการพิจารณาทุน" */}
-                  <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px dashed var(--border-light)' }}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsEditingProfile(false);
-                        openPersonalInfoModal();
-                      }}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        padding: 0,
-                        color: 'var(--math-green)',
-                        fontSize: '0.78rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                        gap: 6
-                      }}
-                    >
-                      <ClipboardList size={14} />
-                      <span>ไปกรอกข้อมูลประกอบการพิจารณาทุน</span>
-                      <span style={{ fontWeight: 500, color: 'var(--text-muted)' }}>
-                        ({hasFilledPersonalInfo(personalForm) ? 'มีข้อมูลแล้ว' : 'ยังไม่ได้กรอก'})
+                  <section id="student-personal-info-section" style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--border-light)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <ClipboardList size={18} color="var(--math-green)" />
+                        <h4 style={{ margin: 0, fontSize: '0.95rem', color: 'var(--navy-800)' }}>
+                          ข้อมูลประกอบการพิจารณาทุน
+                        </h4>
+                      </div>
+                      <span
+                        style={{
+                          fontSize: '0.7rem',
+                          fontWeight: 700,
+                          padding: '2px 9px',
+                          borderRadius: 999,
+                          whiteSpace: 'nowrap',
+                          background: hasFilledPersonalInfo(personalForm) ? '#ecfdf5' : '#fef3c7',
+                          color: hasFilledPersonalInfo(personalForm) ? '#047857' : '#92400e',
+                          border: `1px solid ${hasFilledPersonalInfo(personalForm) ? '#a7f3d0' : '#fde68a'}`
+                        }}
+                      >
+                        {hasFilledPersonalInfo(personalForm) ? 'มีข้อมูลแล้ว' : 'ยังไม่ได้กรอก'}
                       </span>
-                    </button>
-                  </div>
+                    </div>
+                    <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', lineHeight: 1.5, margin: '0 0 14px' }}>
+                      กรอกครั้งเดียว ระบบจะนำไปเติมในใบสมัครทุนให้อัตโนมัติ
+                    </p>
+                    <StudentPersonalInfoForm
+                      value={personalForm}
+                      onChange={setPersonalForm}
+                      errors={showPersonalErrors ? validatePersonalInfo(personalForm) : undefined}
+                    />
+                  </section>
                 </div>
               ) : (
                 /* Staff Profile Form Fields */
@@ -1094,51 +1060,6 @@ export const Navbar: React.FC = () => {
                     </div>
                   </div>
 
-                  <section className="staff-profile-password-section">
-                    <div className="staff-profile-password-heading">
-                      <span className="staff-profile-password-icon"><LockKeyhole size={17} /></span>
-                      <div>
-                        <strong>เปลี่ยนรหัสผ่าน</strong>
-                        <span>กรอกรหัสผ่านเดิมและตั้งรหัสผ่านใหม่อย่างน้อย 8 ตัวอักษร</span>
-                      </div>
-                    </div>
-                    <div className="staff-profile-password-fields">
-                      <label className="staff-password-field-full">รหัสผ่านเดิม
-                        <input
-                          className="form-input-light"
-                          type="password"
-                          autoComplete="current-password"
-                          value={currentPassword}
-                          onChange={event => setCurrentPassword(event.target.value)}
-                          placeholder="กรอกรหัสผ่านปัจจุบัน"
-                        />
-                      </label>
-                      <label>รหัสผ่านใหม่
-                        <input
-                          className="form-input-light"
-                          type="password"
-                          autoComplete="new-password"
-                          value={newPassword}
-                          onChange={event => setNewPassword(event.target.value)}
-                          minLength={8}
-                        />
-                      </label>
-                      <label>ยืนยันรหัสผ่านใหม่
-                        <input
-                          className="form-input-light"
-                          type="password"
-                          autoComplete="new-password"
-                          value={confirmNewPassword}
-                          onChange={event => setConfirmNewPassword(event.target.value)}
-                          minLength={8}
-                        />
-                      </label>
-                    </div>
-                    <button type="button" className="btn btn-secondary staff-profile-password-submit" onClick={() => void handleChangePassword()}>
-                      <LockKeyhole size={15} />
-                      เปลี่ยนรหัสผ่าน
-                    </button>
-                  </section>
                 </div>
               )}
 
@@ -1147,76 +1068,6 @@ export const Navbar: React.FC = () => {
                   type="button"
                   className="btn btn-secondary"
                   onClick={() => setIsEditingProfile(false)}
-                >
-                  ยกเลิก
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  บันทึกข้อมูล
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>,
-        document.body
-      )}
-
-      {/* Personal Info Modal (ข้อมูลประกอบการพิจารณาทุน) */}
-      {isPersonalInfoModalOpen && typeof document !== 'undefined' && createPortal(
-        <div className="staff-profile-overlay">
-          <div
-            className="staff-profile-edit-dialog"
-            data-profile-menu-root="true"
-            onClick={(e) => e.stopPropagation()}
-            style={{ maxWidth: 640, width: 'min(100%, 640px)' }}
-          >
-            <div className="staff-profile-edit-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <ClipboardList size={20} color="var(--math-green)" />
-                <h3 style={{ margin: 0 }}>ข้อมูลประกอบการพิจารณาทุน</h3>
-              </div>
-              <button
-                type="button"
-                className="staff-profile-close"
-                onClick={() => setIsPersonalInfoModalOpen(false)}
-                aria-label="ปิดหน้าต่าง"
-                title="ปิด"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSavePersonalInfo}>
-              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
-                <span
-                  style={{
-                    fontSize: '0.7rem',
-                    fontWeight: 700,
-                    padding: '2px 9px',
-                    borderRadius: 999,
-                    whiteSpace: 'nowrap',
-                    background: hasFilledPersonalInfo(personalForm) ? '#ecfdf5' : '#fef3c7',
-                    color: hasFilledPersonalInfo(personalForm) ? '#047857' : '#92400e',
-                    border: `1px solid ${hasFilledPersonalInfo(personalForm) ? '#a7f3d0' : '#fde68a'}`
-                  }}
-                >
-                  {hasFilledPersonalInfo(personalForm) ? 'มีข้อมูลแล้ว' : 'ยังไม่ได้กรอก'}
-                </span>
-                <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
-                  กรอกครั้งเดียว ระบบจะนำไปเติมในใบสมัครทุนให้อัตโนมัติ
-                </span>
-              </div>
-
-              <StudentPersonalInfoForm
-                value={personalForm}
-                onChange={setPersonalForm}
-                errors={showPersonalErrors ? validatePersonalInfo(personalForm) : undefined}
-              />
-
-              <div className="staff-profile-dialog-actions">
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setIsPersonalInfoModalOpen(false)}
                 >
                   ยกเลิก
                 </button>
