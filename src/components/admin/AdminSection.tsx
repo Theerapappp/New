@@ -24,14 +24,12 @@ import {
   Star,
   Mail,
   MessageSquare,
-  Sparkles,
   Upload,
   RefreshCw,
   ShieldCheck
 } from 'lucide-react';
 import { useScholarship } from '../../context/ScholarshipContext';
 import { scholarshipService } from '../../services/scholarshipService';
-import { scholarshipAiService } from '../../services/scholarshipAiService';
 import { DecisionPicker, type Decision } from './DecisionPicker';
 import { InterviewScheduleModal } from './InterviewScheduleModal';
 import { NewRoundModal, type NewRoundDetails } from './NewRoundModal';
@@ -207,7 +205,9 @@ export const AdminSection: React.FC = () => {
   const [schFundingSource, setSchFundingSource] = useState<string | undefined>(undefined);
   const [schPdfUrl, setSchPdfUrl] = useState<string | undefined>(undefined);
   const [schPdfName, setSchPdfName] = useState<string | undefined>(undefined);
+  const [schPdfExtractedText, setSchPdfExtractedText] = useState('');
   const [isParsingPdf, setIsParsingPdf] = useState(false);
+  const [schPdfOcrProgress, setSchPdfOcrProgress] = useState<number | null>(null);
 
   // Announcement Modal states
   const [isAnnModalOpen, setIsAnnModalOpen] = useState(false);
@@ -888,6 +888,8 @@ export const AdminSection: React.FC = () => {
     setSchFundingSource(undefined);
     setSchPdfUrl(undefined);
     setSchPdfName(undefined);
+    setSchPdfExtractedText('');
+    setSchPdfOcrProgress(null);
     setIsSchModalOpen(true);
   };
 
@@ -910,6 +912,8 @@ export const AdminSection: React.FC = () => {
     setSchFundingSource(sch.fundingSource);
     setSchPdfUrl(sch.pdfUrl);
     setSchPdfName(sch.pdfName);
+    setSchPdfExtractedText('');
+    setSchPdfOcrProgress(null);
     setIsSchModalOpen(true);
   };
 
@@ -923,43 +927,35 @@ export const AdminSection: React.FC = () => {
     }
 
     setIsParsingPdf(true);
+    setSchPdfOcrProgress(null);
     try {
-      const [uploaded, aiResult] = await Promise.all([
-        scholarshipService.uploadScholarshipPdf(file),
-        scholarshipAiService.parseScholarshipPdf(file)
-      ]);
-
+      const uploaded = await scholarshipService.uploadScholarshipPdf(file);
       setSchPdfUrl(uploaded.url);
       setSchPdfName(uploaded.name);
 
-      if (aiResult.ok && aiResult.data) {
-        const d = aiResult.data;
-        if (d.title) setSchTitle(d.title);
-        if (d.amount) setSchAmount(d.amount);
-        if (d.totalSlots) setSchSlots(d.totalSlots);
-        if (d.minGPAX !== undefined) setSchMinGPAX(d.minGPAX);
-        if (d.targetYears) setSchTargetYears(d.targetYears);
-        if (d.scope) setSchScope(d.scope);
-        if (d.term) setSchTerm(d.term);
-        if (d.startDate) setSchStartDate(d.startDate);
-        if (d.deadline) setSchDeadline(d.deadline);
-        if (d.description) setSchDesc(d.description);
-        if (d.requirements) setSchRequirements(d.requirements);
-        if (d.documents) setSchDocuments(d.documents);
-        if (d.fundingSource) setSchFundingSource(d.fundingSource);
+      try {
+        const { scholarshipOcrService } = await import('../../services/scholarshipOcrService');
+        const result = await scholarshipOcrService.extractText(file, setSchPdfOcrProgress);
+        if (!result.text) throw new Error('ไม่พบข้อความในไฟล์ PDF');
 
-        showToast('AI อ่านไฟล์ PDF และกรอกข้อมูลทุนให้อัตโนมัติแล้ว กรุณาตรวจสอบก่อนบันทึก', 'success');
-      } else {
+        setSchPdfExtractedText(result.text);
         if (!schTitle.trim()) {
           setSchTitle(file.name.replace(/\.pdf$/i, ''));
         }
-        showToast(aiResult.error || 'แนบไฟล์ PDF แล้ว กรุณากรอกข้อมูลเพิ่มเติม', 'info');
+        const method = result.method === 'ocr' ? 'OCR ในเครื่อง' : 'อ่านข้อความจาก PDF';
+        showToast(`${method}สำเร็จ ${result.pageCount} หน้า ตรวจข้อความแล้วกรอกข้อมูลทุนด้วยตนเอง`, 'success');
+      } catch (ocrError) {
+        console.error('อ่านหรือ OCR ไฟล์ประกาศทุนไม่สำเร็จ:', ocrError);
+        if (!schTitle.trim()) setSchTitle(file.name.replace(/\.pdf$/i, ''));
+        const message = ocrError instanceof Error ? ocrError.message : 'กรุณาลองไฟล์ PDF อื่น';
+        showToast(`แนบ PDF แล้ว แต่อ่านข้อความไม่สำเร็จ: ${message}`, 'warning');
       }
     } catch (err) {
       console.error('Error uploading scholarship PDF:', err);
       showToast('อัปโหลดไฟล์ PDF ไม่สำเร็จ', 'error');
     } finally {
       setIsParsingPdf(false);
+      setSchPdfOcrProgress(null);
       e.target.value = '';
     }
   };
@@ -4893,8 +4889,8 @@ export const AdminSection: React.FC = () => {
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: '0.88rem', color: '#166534' }}>
-                      <Sparkles size={16} />
-                      <span>อัปโหลด PDF ประกาศทุน (AI กรอกข้อมูลอัตโนมัติ + แนบให้นักศึกษาดู)</span>
+                      <FileText size={16} />
+                      <span>อัปโหลด PDF ประกาศทุน (อ่านข้อความ / OCR ในเบราว์เซอร์ ไม่เรียก AI ภายนอก)</span>
                     </div>
                     <label
                       className="btn btn-secondary btn-sm"
@@ -4907,7 +4903,13 @@ export const AdminSection: React.FC = () => {
                       }}
                     >
                       <Upload size={14} />
-                      <span>{isParsingPdf ? 'AI กำลังอ่านไฟล์ PDF...' : 'เลือกไฟล์ PDF'}</span>
+                      <span>
+                        {isParsingPdf
+                          ? schPdfOcrProgress === null
+                            ? 'กำลังอ่านข้อความ PDF...'
+                            : `กำลัง OCR ในเครื่อง ${Math.round(schPdfOcrProgress * 100)}%`
+                          : 'เลือกไฟล์ PDF'}
+                      </span>
                       <input
                         type="file"
                         accept=".pdf,application/pdf"
@@ -4925,12 +4927,31 @@ export const AdminSection: React.FC = () => {
                       </span>
                       <button
                         type="button"
-                        onClick={() => { setSchPdfUrl(undefined); setSchPdfName(undefined); }}
+                        onClick={() => {
+                          setSchPdfUrl(undefined);
+                          setSchPdfName(undefined);
+                          setSchPdfExtractedText('');
+                        }}
                         style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600 }}
                       >
                         ลบไฟล์แนบ
                       </button>
                     </div>
+                  )}
+
+                  {schPdfExtractedText && (
+                    <details style={{ background: '#ffffff', border: '1px solid #bbf7d0', borderRadius: 8, padding: '8px 10px' }}>
+                      <summary style={{ cursor: 'pointer', color: '#166534', fontSize: '0.82rem', fontWeight: 600 }}>
+                        ดูข้อความที่อ่านได้ (ตรวจทานก่อนกรอก)
+                      </summary>
+                      <textarea
+                        value={schPdfExtractedText}
+                        readOnly
+                        rows={8}
+                        aria-label="ข้อความที่อ่านได้จาก PDF"
+                        style={{ width: '100%', marginTop: 8, resize: 'vertical', fontSize: '0.8rem' }}
+                      />
+                    </details>
                   )}
                 </div>
 
