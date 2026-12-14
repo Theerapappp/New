@@ -123,6 +123,13 @@ const assertRowsChanged = (data: unknown, action: string) => {
   }
 };
 
+const parseScholarshipAmount = (amount: string): number | null => {
+  const digits = amount.replace(/[^0-9]/g, '');
+  if (!digits) return null;
+  const parsed = Number(digits);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+};
+
 export const scholarshipService = {
   /**
    * ดึงโครงการทุนทั้งหมดจากตาราง scholarship_programs เชื่อมกับ scholarship_categories
@@ -220,7 +227,7 @@ export const scholarshipService = {
         sch.categoryName.toLowerCase().includes(c.name.toLowerCase())
       );
 
-      const parsedAmount = parseInt(sch.amount.replace(/[^0-9]/g, '')) || 20000;
+      const parsedAmount = parseScholarshipAmount(sch.amount);
 
       const { data, error } = await supabase.from('scholarship_programs').insert({
         name: sch.title,
@@ -286,7 +293,7 @@ export const scholarshipService = {
       const updates: any = { updated_at: new Date().toISOString() };
       if (sch.title) updates.name = sch.title;
       if (sch.scope) updates.scholarship_type = sch.scope;
-      if (sch.amount) updates.amount = parseInt(sch.amount.replace(/[^0-9]/g, '')) || 20000;
+      if (sch.amount !== undefined) updates.amount = parseScholarshipAmount(sch.amount);
       if (sch.totalSlots !== undefined) updates.quota = sch.totalSlots;
       if (sch.status) updates.is_open = sch.status === 'open';
       if (sch.description !== undefined) updates.description = sch.description;

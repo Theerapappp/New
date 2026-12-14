@@ -1,0 +1,4 @@
+project_id = "auqnllldwtytvyskomhf"
+
+[functions.parse-scholarship-text]
+verify_jwt = false

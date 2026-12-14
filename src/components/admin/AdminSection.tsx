@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { useScholarship } from '../../context/ScholarshipContext';
 import { scholarshipService } from '../../services/scholarshipService';
+import { scholarshipAiService } from '../../services/scholarshipAiService';
 import { DecisionPicker, type Decision } from './DecisionPicker';
 import { InterviewScheduleModal } from './InterviewScheduleModal';
 import { NewRoundModal, type NewRoundDetails } from './NewRoundModal';
@@ -208,6 +209,8 @@ export const AdminSection: React.FC = () => {
   const [schPdfExtractedText, setSchPdfExtractedText] = useState('');
   const [isParsingPdf, setIsParsingPdf] = useState(false);
   const [schPdfOcrProgress, setSchPdfOcrProgress] = useState<number | null>(null);
+  const [schAiPassword, setSchAiPassword] = useState('');
+  const [isAnalyzingSchPdf, setIsAnalyzingSchPdf] = useState(false);
 
   // Announcement Modal states
   const [isAnnModalOpen, setIsAnnModalOpen] = useState(false);
@@ -890,6 +893,7 @@ export const AdminSection: React.FC = () => {
     setSchPdfName(undefined);
     setSchPdfExtractedText('');
     setSchPdfOcrProgress(null);
+    setSchAiPassword('');
     setIsSchModalOpen(true);
   };
 
@@ -914,6 +918,7 @@ export const AdminSection: React.FC = () => {
     setSchPdfName(sch.pdfName);
     setSchPdfExtractedText('');
     setSchPdfOcrProgress(null);
+    setSchAiPassword('');
     setIsSchModalOpen(true);
   };
 
@@ -928,6 +933,8 @@ export const AdminSection: React.FC = () => {
 
     setIsParsingPdf(true);
     setSchPdfOcrProgress(null);
+    setSchPdfExtractedText('');
+    setSchAiPassword('');
     try {
       const uploaded = await scholarshipService.uploadScholarshipPdf(file);
       setSchPdfUrl(uploaded.url);
@@ -942,8 +949,8 @@ export const AdminSection: React.FC = () => {
         if (!schTitle.trim()) {
           setSchTitle(file.name.replace(/\.pdf$/i, ''));
         }
-        const method = result.method === 'ocr' ? 'OCR ในเครื่อง' : 'อ่านข้อความจาก PDF';
-        showToast(`${method}สำเร็จ ${result.pageCount} หน้า ตรวจข้อความแล้วกรอกข้อมูลทุนด้วยตนเอง`, 'success');
+        const method = result.method === 'ocr' ? 'OCR ในเบราว์เซอร์' : 'อ่านข้อความจาก PDF';
+        showToast(`${method}สำเร็จ ${result.pageCount} หน้า ตรวจข้อความแล้วเลือกวิเคราะห์ด้วย AI ได้`, 'success');
       } catch (ocrError) {
         console.error('อ่านหรือ OCR ไฟล์ประกาศทุนไม่สำเร็จ:', ocrError);
         if (!schTitle.trim()) setSchTitle(file.name.replace(/\.pdf$/i, ''));
@@ -957,6 +964,49 @@ export const AdminSection: React.FC = () => {
       setIsParsingPdf(false);
       setSchPdfOcrProgress(null);
       e.target.value = '';
+    }
+  };
+
+  const handleAnalyzeScholarshipPdf = async () => {
+    if (!schPdfExtractedText || !schAiPassword || !currentUser?.email) {
+      showToast('กรุณาตรวจข้อความ OCR และกรอกรหัสผ่านเจ้าหน้าที่เพื่อยืนยัน', 'warning');
+      return;
+    }
+    if (currentUser.role !== 'admin' && currentUser.role !== 'officer') {
+      showToast('บัญชีนี้ไม่มีสิทธิ์ใช้ AI วิเคราะห์ประกาศทุน', 'error');
+      return;
+    }
+
+    setIsAnalyzingSchPdf(true);
+    try {
+      const result = await scholarshipAiService.parseScholarshipText(
+        schPdfExtractedText,
+        currentUser.email,
+        schAiPassword
+      );
+      if (!result.ok || !result.data) {
+        showToast(`AI วิเคราะห์ไม่สำเร็จ: ${result.error || 'กรุณาลองอีกครั้ง'}`, 'error');
+        return;
+      }
+
+      const data = result.data;
+      if (data.title) setSchTitle(data.title);
+      if (data.amount !== undefined) setSchAmount(data.amount || '');
+      if (data.totalSlots !== undefined) setSchSlots(data.totalSlots);
+      if (data.minGPAX !== undefined) setSchMinGPAX(data.minGPAX);
+      if (data.targetYears) setSchTargetYears(data.targetYears);
+      if (data.scope) setSchScope(data.scope);
+      if (data.term) setSchTerm(data.term);
+      if (data.startDate) setSchStartDate(data.startDate);
+      if (data.deadline) setSchDeadline(data.deadline);
+      if (data.description) setSchDesc(data.description);
+      if (data.requirements) setSchRequirements(data.requirements);
+      if (data.documents) setSchDocuments(data.documents);
+      if (data.fundingSource) setSchFundingSource(data.fundingSource);
+      showToast('AI กรอกข้อมูลจากข้อความ OCR แล้ว กรุณาตรวจทานก่อนสร้างประกาศทุน', 'success');
+    } finally {
+      setSchAiPassword('');
+      setIsAnalyzingSchPdf(false);
     }
   };
 
@@ -4890,7 +4940,7 @@ export const AdminSection: React.FC = () => {
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: '0.88rem', color: '#166534' }}>
                       <FileText size={16} />
-                      <span>อัปโหลด PDF ประกาศทุน (อ่านข้อความ / OCR ในเบราว์เซอร์ ไม่เรียก AI ภายนอก)</span>
+                      <span>อัปโหลด PDF ประกาศทุน (OCR ในเบราว์เซอร์ + AI ช่วยกรอกข้อมูล)</span>
                     </div>
                     <label
                       className="btn btn-secondary btn-sm"
@@ -4914,7 +4964,7 @@ export const AdminSection: React.FC = () => {
                         type="file"
                         accept=".pdf,application/pdf"
                         onChange={handleScholarshipPdfUpload}
-                        disabled={isParsingPdf}
+                        disabled={isParsingPdf || isAnalyzingSchPdf}
                         style={{ display: 'none' }}
                       />
                     </label>
@@ -4931,6 +4981,7 @@ export const AdminSection: React.FC = () => {
                           setSchPdfUrl(undefined);
                           setSchPdfName(undefined);
                           setSchPdfExtractedText('');
+                          setSchAiPassword('');
                         }}
                         style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600 }}
                       >
@@ -4951,6 +5002,33 @@ export const AdminSection: React.FC = () => {
                         aria-label="ข้อความที่อ่านได้จาก PDF"
                         style={{ width: '100%', marginTop: 8, resize: 'vertical', fontSize: '0.8rem' }}
                       />
+                      <p style={{ margin: '8px 0', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                        หากเลือกใช้ AI ระบบจะส่งเฉพาะข้อความ OCR ไปยัง Gemini ไม่ส่งไฟล์ PDF โดยตรง และต้องยืนยันรหัสผ่านเจ้าหน้าที่ทุกครั้ง
+                      </p>
+                      <label style={{ display: 'block', marginBottom: 4, fontSize: '0.8rem', fontWeight: 600 }}>
+                        ยืนยันรหัสผ่านเจ้าหน้าที่
+                      </label>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <input
+                          type="password"
+                          className="form-input-light"
+                          autoComplete="current-password"
+                          aria-label="ยืนยันรหัสผ่านเจ้าหน้าที่เพื่อใช้ AI"
+                          placeholder="กรอกรหัสผ่านเพื่อวิเคราะห์ครั้งนี้"
+                          value={schAiPassword}
+                          onChange={event => setSchAiPassword(event.target.value)}
+                          disabled={isAnalyzingSchPdf}
+                          style={{ flex: '1 1 220px' }}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={handleAnalyzeScholarshipPdf}
+                          disabled={!schAiPassword || isAnalyzingSchPdf}
+                        >
+                          {isAnalyzingSchPdf ? 'AI กำลังวิเคราะห์...' : 'วิเคราะห์และกรอกข้อมูล'}
+                        </button>
+                      </div>
                     </details>
                   )}
                 </div>

@@ -326,7 +326,7 @@ export const Navbar: React.FC = () => {
                   whiteSpace: 'nowrap'
                 }}
               >
-                beta 1.2
+                beta 1.3
               </span>
             </span>
             <span className="brand-subtitle">

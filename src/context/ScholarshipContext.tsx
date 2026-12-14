@@ -1942,7 +1942,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
       category: scope === 'external' ? 'alumni' : 'academic',
       categoryName: scope === 'external' ? 'ทุนภายนอก / องค์กรเครือข่าย' : 'ทุนเรียนดี / พัฒนาศักยภาพ',
       badgeColor: scope === 'external' ? 'emerald' : 'gold',
-      amount: amount || '20,000 บาท / ภาคการศึกษา',
+      amount: amount || 'ตามประกาศภาควิชา',
       totalSlots,
       remainingSlots: totalSlots,
       academicYear: criteria?.academicYear ?? getCurrentAcademicYear(),
