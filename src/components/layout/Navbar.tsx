@@ -524,6 +524,35 @@ export const Navbar: React.FC = () => {
                       <span>{isStudent ? 'ข้อมูลส่วนตัวนักศึกษา' : 'แก้ไขข้อมูลส่วนตัว'}</span>
                     </button>
 
+                    {isStudent && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsProfileMenuOpen(false);
+                          openMyApplications('awards');
+                        }}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          padding: '8px 12px',
+                          textAlign: 'left',
+                          fontSize: '0.82rem',
+                          color: 'var(--text-main)',
+                          cursor: 'pointer',
+                          borderRadius: '8px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          fontWeight: 600
+                        }}
+                        onMouseEnter={(e) => e.currentTarget.style.background = 'var(--surface-alt)'}
+                        onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+                      >
+                        <GraduationCap size={16} aria-hidden="true" />
+                        <span>ประวัติทุน</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => {

@@ -1,7 +1,7 @@
 {
   "name": "kmutnb-math-scholarship",
   "private": true,
-  "version": "1.2.1",
+  "version": "1.2.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.116.0",
+    "html2pdf.js": "^0.14.0",
     "lucide-react": "^1.16.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",

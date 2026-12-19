@@ -269,8 +269,16 @@ const ApplicationStatusCard: React.FC<{ app: Application; onGoDownloads: () => v
 /* ------------------------------------------------------------------ */
 
 export const MyApplicationsModal: React.FC = () => {
-  const { isMyApplicationsOpen, closeMyApplications, currentUser, scrollToSection } = useScholarship();
+  const { isMyApplicationsOpen, myApplicationsView, closeMyApplications, currentUser, scrollToSection, scholarships } = useScholarship();
   const { isStudent, myApplications, counts } = useMyApplications();
+  const [activeView, setActiveView] = React.useState(myApplicationsView);
+  const awardedApplications = myApplications
+    .filter(app => app.status === 'approved')
+    .sort((a, b) => (b.awardDate || b.submissionDate).localeCompare(a.awardDate || a.submissionDate));
+
+  useEffect(() => {
+    if (isMyApplicationsOpen) setActiveView(myApplicationsView);
+  }, [isMyApplicationsOpen, myApplicationsView]);
 
   useEffect(() => {
     if (!isMyApplicationsOpen) return;
@@ -303,7 +311,7 @@ export const MyApplicationsModal: React.FC = () => {
       <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="my-apps-title" style={{ maxWidth: 760 }}>
         <div className="modal-header">
           <div>
-            <h3 id="my-apps-title" style={{ margin: 0 }}>ใบสมัครของฉัน</h3>
+            <h3 id="my-apps-title" style={{ margin: 0 }}>{activeView === 'awards' ? 'ประวัติทุน' : 'ใบสมัครของฉัน'}</h3>
             <div style={{ fontSize: '0.82rem', color: 'var(--text-muted, #64748b)', marginTop: 2 }}>
               {currentUser.name} · รหัส {currentUser.studentId}
             </div>
@@ -314,7 +322,55 @@ export const MyApplicationsModal: React.FC = () => {
         </div>
 
         <div className="modal-body">
-          {myApplications.length === 0 ? (
+          {activeView === 'applications' && (
+            <div role="tablist" aria-label="รายการใบสมัครและประวัติทุน" style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected
+                className="btn btn-primary btn-sm"
+              >
+                สถานะใบสมัคร
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={false}
+                className="btn btn-secondary btn-sm"
+                onClick={() => setActiveView('awards')}
+              >
+                ทุนที่เคยได้รับ ({awardedApplications.length})
+              </button>
+            </div>
+          )}
+          {activeView === 'awards' ? (
+            awardedApplications.length === 0 ? (
+              <div role="status" style={{ textAlign: 'center', padding: '28px 12px', color: 'var(--text-muted, #64748b)' }}>
+                <div aria-hidden="true" style={{ fontSize: '2.4rem' }}>🎓</div>
+                <h4 style={{ margin: '10px 0 6px', color: 'var(--text-main, #0f172a)' }}>ยังไม่มีประวัติการได้รับทุน</h4>
+                <p style={{ margin: 0, fontSize: '0.9rem' }}>รายการจะแสดงที่นี่เมื่อใบสมัครได้รับอนุมัติ</p>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {awardedApplications.map(app => {
+                  const amount = scholarships.find(item => item.id === app.scholarshipId)?.amount;
+                  return (
+                    <article
+                      key={app.trackingId}
+                      style={{ border: '1px solid #a7f3d0', borderLeft: '4px solid #059669', borderRadius: 12, padding: '14px 16px', background: '#f0fdf4' }}
+                    >
+                      <h4 style={{ margin: 0, fontSize: '0.96rem', color: '#065f46' }}>{app.scholarshipName}</h4>
+                      <div style={{ marginTop: 6, display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--text-muted, #64748b)' }}>
+                        <span>วันที่อนุมัติ {app.awardDate ? formatThaiDate(app.awardDate.slice(0, 10)) : 'ไม่ระบุวันที่'}</span>
+                        {amount && <span>มูลค่าทุน {amount}</span>}
+                        <span>เลขติดตาม {app.trackingId}</span>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )
+          ) : myApplications.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '28px 12px' }}>
               <div aria-hidden="true" style={{ fontSize: '2.4rem' }}>📭</div>
               <h4 style={{ margin: '10px 0 6px', color: 'var(--text-main, #0f172a)' }}>ยังไม่มีใบสมัคร</h4>

@@ -10,3 +10,17 @@ export function formatThaiDate(dateStr: string): string {
   }
   return dateStr;
 }
+
+export function formatThaiDateNumeric(dateStr: string): string {
+  if (!dateStr) return '-';
+  const parts = dateStr.split('-');
+  if (parts.length === 3) {
+    const [yearText, monthText, dayText] = parts;
+    const year = Number(yearText) + 543;
+    const month = Number(monthText);
+    const day = Number(dayText);
+    if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return dateStr;
+    return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
+  }
+  return dateStr;
+}

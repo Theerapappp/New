@@ -31,6 +31,7 @@ interface DbScholarshipApplicationRow {
   form_data: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
+  approved_at?: string | null;
   program?: DbProgramJoin | null;
   student?: DbStudentJoin | null;
 }
@@ -86,6 +87,7 @@ const mapRowToApplication = (row: DbScholarshipApplicationRow): Application => {
     email,
     submissionDate: row.created_at ? row.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
     status,
+    awardDate: row.approved_at || (status === 'approved' ? row.updated_at : undefined),
     interviewDate: (formData.interviewDate as string) || 'รอประกาศวันสัมภาษณ์',
     interviewLocation: (formData.interviewLocation as string) || '',
     interviewNote: (formData.interviewNote as string) || '',
@@ -121,6 +123,7 @@ export const applicationService = {
           form_data,
           created_at,
           updated_at,
+          approved_at,
           program:scholarship_programs (
             id,
             name
@@ -182,6 +185,7 @@ export const applicationService = {
           form_data,
           created_at,
           updated_at,
+          approved_at,
           program:scholarship_programs (id, name),
           student:students (id, student_code, first_name, last_name, phone, email, major, year)
         `);

@@ -21,7 +21,7 @@ export const MyApplicationsBanner: React.FC = () => {
     <div className="container" style={{ maxWidth: 1024, padding: '0 16px', marginTop: 16 }}>
       <button
         type="button"
-        onClick={openMyApplications}
+        onClick={() => openMyApplications()}
         style={{
           width: '100%',
           display: 'flex',

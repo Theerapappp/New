@@ -79,7 +79,7 @@ export const ScholarshipCard: React.FC<ScholarshipCardProps> = ({ scholarship })
             <button
               type="button"
               className="btn-card-apply"
-              onClick={openMyApplications}
+              onClick={() => openMyApplications()}
               title="ดูสถานะใบสมัครของคุณ"
               style={{ background: myStatus.bg, color: myStatus.color, border: `1px solid ${myStatus.border}`, boxShadow: 'none' }}
             >

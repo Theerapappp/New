@@ -46,7 +46,7 @@ import { normalizeStudentId } from '../../hooks/useMyApplications';
 import { Application, ApplicationStatus, ApplicationFormData } from '../../types/application';
 import { Scholarship } from '../../types/scholarship';
 import { Announcement, FaqItem, DownloadDoc } from '../../types/common';
-import { formatThaiDate } from '../../utils/dateFormatter';
+import { formatThaiDate, formatThaiDateNumeric } from '../../utils/dateFormatter';
 import { getCurrentAcademicYear } from '../../utils/academicCalendar';
 import { PROVINCES } from '../../data/provinces';
 import { compressImage } from '../../utils/imageUtils';
@@ -149,6 +149,13 @@ export const AdminSection: React.FC = () => {
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [appModalTab, setAppModalTab] = useState<number>(1);
+  const selectedStudentAwards = useMemo(() => {
+    const studentId = normalizeStudentId(selectedApp?.studentId);
+    if (!studentId) return [];
+    return applications
+      .filter(app => app.status === 'approved' && normalizeStudentId(app.studentId) === studentId)
+      .sort((a, b) => (b.awardDate || b.submissionDate).localeCompare(a.awardDate || a.submissionDate));
+  }, [applications, selectedApp]);
   // เปลี่ยนแท็บในหน้าดูใบสมัครแล้วเลื่อนกลับขึ้นบนสุด
   const reviewScrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -164,6 +171,9 @@ export const AdminSection: React.FC = () => {
     isOpen: false,
     type: 'list'
   });
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  const pendingPdfPopupRef = useRef<Window | null>(null);
+  const activePdfPopupRef = useRef<Window | null>(null);
   const [printListFields, setPrintListFields] = useState<PrintListField[]>(
     PRINT_LIST_FIELDS.filter(field => field.key !== 'scholarshipName').map(field => field.key)
   );
@@ -499,11 +509,93 @@ export const AdminSection: React.FC = () => {
         target = 'all';
       }
     }
+
+    const pdfWindow = window.open('', '_blank');
+    if (pdfWindow) {
+      pdfWindow.document.title = 'กำลังสร้าง PDF ใบสมัครทุน';
+      pdfWindow.document.body.textContent = 'กำลังจัดเตรียมเอกสาร PDF...';
+      pdfWindow.document.body.style.cssText = 'font: 16px sans-serif; padding: 32px; color: #334155;';
+      pendingPdfPopupRef.current = pdfWindow;
+      setIsGeneratingPdf(true);
+    } else {
+      showToast('เบราว์เซอร์บล็อกแท็บใหม่ กรุณาอนุญาตป๊อปอัปแล้วเลือกเปิด PDF ในแท็บใหม่อีกครั้ง', 'warning');
+    }
+
     setPrintModalState({
       isOpen: true,
       type: 'application',
       targetAppId: target
     });
+  };
+
+  const renderApplicationPdf = async (pdfWindow: Window, source: HTMLElement) => {
+    await document.fonts.ready;
+    const { default: html2pdf } = await import('html2pdf.js');
+    const pdf = await html2pdf()
+      .set({
+        margin: 0,
+        filename: 'scholarship-application.pdf',
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      })
+      .from(source)
+      .toPdf()
+      .get('pdf');
+    const pdfUrl = URL.createObjectURL(pdf.output('blob'));
+    if (!pdfWindow.closed) pdfWindow.location.replace(pdfUrl);
+    window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 5 * 60 * 1000);
+  };
+
+  useEffect(() => {
+    const pdfWindow = pendingPdfPopupRef.current;
+    if (!pdfWindow || !printModalState.isOpen || printModalState.type !== 'application') return;
+    if (activePdfPopupRef.current === pdfWindow) return;
+    activePdfPopupRef.current = pdfWindow;
+
+    const generatePdf = async () => {
+      const source = document.querySelector<HTMLElement>('.application-report-stack');
+      if (!source) throw new Error('Application PDF content was not rendered');
+      await renderApplicationPdf(pdfWindow, source);
+      pendingPdfPopupRef.current = null;
+      activePdfPopupRef.current = null;
+      setPrintModalState(current => ({ ...current, isOpen: false }));
+    };
+
+    void generatePdf().catch(error => {
+      console.error('Failed to generate application PDF:', error);
+      if (!pdfWindow.closed) pdfWindow.close();
+      if (pendingPdfPopupRef.current === pdfWindow) pendingPdfPopupRef.current = null;
+      if (activePdfPopupRef.current === pdfWindow) activePdfPopupRef.current = null;
+      showToast('สร้าง PDF ใบสมัครไม่สำเร็จ กรุณาลองอีกครั้ง', 'error');
+    }).finally(() => setIsGeneratingPdf(false));
+  }, [printModalState.isOpen, printModalState.type, printModalState.targetAppId]);
+
+  const handleOpenApplicationPdfFromPreview = async () => {
+    const source = document.querySelector<HTMLElement>('.application-report-stack');
+    if (!source) {
+      showToast('ไม่พบข้อมูลใบสมัครสำหรับสร้าง PDF', 'error');
+      return;
+    }
+    const pdfWindow = window.open('', '_blank');
+    if (!pdfWindow) {
+      showToast('เบราว์เซอร์บล็อกแท็บใหม่ กรุณาอนุญาตป๊อปอัปแล้วลองอีกครั้ง', 'warning');
+      return;
+    }
+    pdfWindow.document.title = 'กำลังสร้าง PDF ใบสมัครทุน';
+    pdfWindow.document.body.textContent = 'กำลังจัดเตรียมเอกสาร PDF...';
+    pdfWindow.document.body.style.cssText = 'font: 16px sans-serif; padding: 32px; color: #334155;';
+    setIsGeneratingPdf(true);
+    try {
+      await renderApplicationPdf(pdfWindow, source);
+      setPrintModalState(current => ({ ...current, isOpen: false }));
+    } catch (error) {
+      console.error('Failed to generate application PDF:', error);
+      if (!pdfWindow.closed) pdfWindow.close();
+      showToast('สร้าง PDF ใบสมัครไม่สำเร็จ กรุณาลองอีกครั้ง', 'error');
+    } finally {
+      setIsGeneratingPdf(false);
+    }
   };
 
   // Rating states & filters
@@ -2469,9 +2561,6 @@ export const AdminSection: React.FC = () => {
                             <span>GPAX <strong style={{ color: 'var(--navy-900)', fontSize: '0.86rem' }}>{app.gpax.toFixed(2)}</strong></span>
                             <span>ยื่น {formatThaiDate(app.submissionDate)}</span>
                             <span title="รอบที่สมัคร">{formatRoundKey(getApplicationRoundKey(app))}</span>
-                            {(app.systemRating && app.systemRating > 0) ? (
-                              <span style={{ color: '#b45309', fontWeight: 700 }} title={app.systemComment || `คะแนนประเมิน: ${app.systemRating}/5`}>★ {app.systemRating}</span>
-                            ) : null}
                           </div>
                           {renderInterviewInfo(app)}
                         </div>
@@ -2531,14 +2620,13 @@ export const AdminSection: React.FC = () => {
                     <th style={{ padding: '12px 18px', textAlign: 'center', fontWeight: 600, fontSize: '0.82rem', color: 'var(--text-muted)' }}>GPAX</th>
                     <th style={{ padding: '12px 18px', textAlign: 'center', fontWeight: 600, fontSize: '0.82rem', color: 'var(--text-muted)' }}>วันที่ยื่น</th>
                     <th style={{ padding: '12px 18px', textAlign: 'center', fontWeight: 600, fontSize: '0.82rem', color: 'var(--text-muted)' }}>สถานะ</th>
-                    <th style={{ padding: '12px 18px', textAlign: 'center', fontWeight: 600, fontSize: '0.82rem', color: 'var(--text-muted)' }}>Rating</th>
                     <th style={{ padding: '12px 18px', textAlign: 'right', fontWeight: 600, fontSize: '0.82rem', color: 'var(--text-muted)' }}>การดำเนินการ</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredApps.length === 0 ? (
                     <tr>
-                      <td colSpan={8} style={{ textAlign: 'center', padding: '48px 20px', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+                      <td colSpan={7} style={{ textAlign: 'center', padding: '48px 20px', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
                         ไม่พบข้อมูลใบสมัครที่ตรงกับเงื่อนไขการค้นหา
                       </td>
                     </tr>
@@ -2589,34 +2677,14 @@ export const AdminSection: React.FC = () => {
                             {app.gpax.toFixed(2)}
                           </td>
                           <td style={{ padding: '14px 18px', textAlign: 'center', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                            {formatThaiDate(app.submissionDate)}
+                            {formatThaiDateNumeric(app.submissionDate)}
                             <div style={{ fontSize: '0.72rem', marginTop: 2, color: 'var(--text-muted)' }} title="รอบที่สมัคร">
-                              {formatRoundKey(getApplicationRoundKey(app))}
+                              {formatRoundKey(getApplicationRoundKey(app)).replace(/^เทอม\s*/, '')}
                             </div>
                           </td>
                           <td style={{ padding: '14px 18px', textAlign: 'center' }}>
                             {getStatusBadge(app.status)}
                             {renderInterviewInfo(app, true)}
-                          </td>
-                          <td style={{ padding: '14px 18px', textAlign: 'center' }}>
-                            {(app.systemRating && app.systemRating > 0) ? (
-                              <span style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 3,
-                                color: '#b45309',
-                                fontWeight: 700,
-                                fontSize: '0.8rem',
-                                background: '#fef3c7',
-                                padding: '2px 8px',
-                                borderRadius: '12px',
-                                border: '1px solid #fde68a'
-                              }} title={app.systemComment || `คะแนนประเมิน: ${app.systemRating}/5`}>
-                                ★ {app.systemRating}
-                              </span>
-                            ) : (
-                              <span style={{ color: '#cbd5e1', fontSize: '0.8rem' }}>-</span>
-                            )}
                           </td>
                           <td 
                             style={{ padding: '14px 18px', textAlign: 'right' }}
@@ -3921,7 +3989,8 @@ export const AdminSection: React.FC = () => {
               {[
                 { id: 1, label: '1. ข้อมูลส่วนตัว & การศึกษา' },
                 { id: 2, label: '2. ข้อมูลครอบครัว & การกู้ยืม' },
-                { id: 3, label: '3. กิจกรรม & เหตุผลความจำเป็น' }
+                { id: 3, label: '3. ประวัติทุน' },
+                { id: 4, label: '4. กิจกรรม & เหตุผลความจำเป็น' }
               ].map(tab => (
                 <button
                   key={tab.id}
@@ -4572,8 +4641,42 @@ export const AdminSection: React.FC = () => {
                   </div>
                 )}
 
-                {/* TAB 3: กิจกรรม & เหตุผลความจำเป็น */}
+                {/* TAB 3: ประวัติทุน (อ่านอย่างเดียว) */}
                 {appModalTab === 3 && (
+                  <section aria-labelledby="application-award-history-title" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <div>
+                      <h4 id="application-award-history-title" style={{ margin: 0, fontSize: '1rem', color: 'var(--navy-900)' }}>
+                        ทุนที่เคยได้รับ ({selectedStudentAwards.length})
+                      </h4>
+                      <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                        ประวัติทุนที่อนุมัติแล้ว ไม่สามารถแก้ไขได้จากหน้านี้
+                      </p>
+                    </div>
+                    {selectedStudentAwards.length === 0 ? (
+                      <div role="status" style={{ padding: '16px', borderRadius: 10, background: '#f8fafc', color: 'var(--text-muted)', fontSize: '0.86rem' }}>
+                        ยังไม่มีประวัติการได้รับทุน
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {selectedStudentAwards.map(app => (
+                          <article
+                            key={app.trackingId}
+                            style={{ border: '1px solid #a7f3d0', borderLeft: '4px solid #059669', borderRadius: 12, padding: '14px 16px', background: '#f0fdf4' }}
+                          >
+                            <h5 style={{ margin: 0, fontSize: '0.92rem', color: '#065f46' }}>{app.scholarshipName}</h5>
+                            <div style={{ marginTop: 6, display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                              <span>วันที่อนุมัติ {app.awardDate ? formatThaiDate(app.awardDate.slice(0, 10)) : 'ไม่ระบุวันที่'}</span>
+                              <span>เลขติดตาม {app.trackingId}</span>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {/* TAB 4: กิจกรรม & เหตุผลความจำเป็น */}
+                {appModalTab === 4 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                     {/* Part-time & Volunteer */}
                     <div style={{ background: '#f8fafc', padding: 18, borderRadius: 12, border: '1px solid #e2e8f0' }}>
@@ -5507,7 +5610,10 @@ export const AdminSection: React.FC = () => {
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => printModalState.type === 'application'
+                    ? void handleOpenApplicationPdfFromPreview()
+                    : window.print()}
+                  disabled={isGeneratingPdf}
                   className="btn btn-primary print-action-button"
                   style={{
                     padding: '8px 22px',
@@ -5518,7 +5624,13 @@ export const AdminSection: React.FC = () => {
                   }}
                 >
                   <Printer size={16} />
-                  <span>พิมพ์ / บันทึก PDF</span>
+                  <span>
+                    {isGeneratingPdf
+                      ? 'กำลังสร้าง PDF...'
+                      : printModalState.type === 'application'
+                        ? 'เปิด PDF ในแท็บใหม่'
+                        : 'พิมพ์ / บันทึก PDF'}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -5635,6 +5747,12 @@ export const AdminSection: React.FC = () => {
                     const fd = app.formData || {} as ApplicationFormData;
                     const fullCurrAddr = getFullAddressText(fd.address);
                     const fullIdCardAddr = fd.isIdCardAddress ? fullCurrAddr : getFullAddressText(fd.idCardAddress);
+                    const studentId = normalizeStudentId(app.studentId);
+                    const studentAwards = studentId
+                      ? applications
+                          .filter(award => award.status === 'approved' && normalizeStudentId(award.studentId) === studentId)
+                          .sort((a, b) => (b.awardDate || b.submissionDate).localeCompare(a.awardDate || a.submissionDate))
+                      : [];
 
                     return (
                       <div 
@@ -5856,7 +5974,7 @@ export const AdminSection: React.FC = () => {
                             </div>
                           </div>
 
-                          {/* SECTION ๓: ประวัติกิจกรรมและเหตุผลความจำเป็นในการขอรับทุน */}
+                          {/* SECTION ๓: ประวัติทุนที่เคยได้รับ */}
                           <div style={{ marginBottom: 12 }}>
                             <div className="application-form-section-title" style={{
                               fontWeight: 800,
@@ -5864,7 +5982,30 @@ export const AdminSection: React.FC = () => {
                               color: '#0f172a',
                               marginBottom: 4
                             }}>
-                              ๓. ประวัติกิจกรรมและเหตุผลความจำเป็นในการขอรับทุนการศึกษา
+                              ๓. ประวัติทุนที่เคยได้รับ
+                            </div>
+                            <div style={{ paddingLeft: '8px', fontSize: '9.2pt', lineHeight: 1.75 }}>
+                              {studentAwards.length > 0 ? (
+                                studentAwards.map((award, index) => (
+                                  <div key={award.trackingId} style={{ breakInside: 'avoid' }}>
+                                    {index + 1}. <strong>{award.scholarshipName}</strong>
+                                  </div>
+                                ))
+                              ) : (
+                                <div>ยังไม่มีประวัติการได้รับทุน</div>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* SECTION ๔: ประวัติกิจกรรมและเหตุผลความจำเป็นในการขอรับทุน */}
+                          <div style={{ marginBottom: 12 }}>
+                            <div className="application-form-section-title" style={{
+                              fontWeight: 800,
+                              fontSize: '9.8pt',
+                              color: '#0f172a',
+                              marginBottom: 4
+                            }}>
+                              ๔. ประวัติกิจกรรมและเหตุผลความจำเป็นในการขอรับทุนการศึกษา
                             </div>
                             <div style={{ paddingLeft: '8px', fontSize: '9.2pt', lineHeight: 1.75 }}>
                               <div>

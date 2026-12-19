@@ -34,6 +34,12 @@ export const StudentHistoryModal: React.FC<StudentHistoryModalProps> = ({
       .filter(app => normalizeStudentId(app.studentId) === id)
       .sort((a, b) => (b.submissionDate || '').localeCompare(a.submissionDate || ''));
   }, [applications, studentId]);
+  const awardedHistory = useMemo(
+    () => history
+      .filter(app => app.status === 'approved')
+      .sort((a, b) => (b.awardDate || b.submissionDate).localeCompare(a.awardDate || a.submissionDate)),
+    [history]
+  );
 
   useEffect(() => {
     if (!studentId) return;
@@ -139,6 +145,28 @@ export const StudentHistoryModal: React.FC<StudentHistoryModalProps> = ({
               ))}
             </dl>
           </div>
+
+          <section aria-labelledby="student-awards-title" style={{ marginBottom: 18 }}>
+            <h4 id="student-awards-title" style={{ margin: '0 0 8px', fontSize: '0.9rem', color: 'var(--navy-800, #1e293b)' }}>
+              ทุนที่เคยได้รับ ({counts.approved})
+            </h4>
+            {awardedHistory.length === 0 ? (
+              <div style={{ padding: '12px 14px', borderRadius: 10, background: 'var(--surface-ground, #f8fafc)', color: 'var(--text-muted, #64748b)', fontSize: '0.84rem' }}>
+                ยังไม่มีรายการทุนที่ได้รับอนุมัติ
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {awardedHistory.map(app => (
+                  <div key={app.trackingId} style={{ padding: '11px 14px', borderRadius: 10, border: '1px solid #a7f3d0', borderLeft: '4px solid #059669', background: '#f0fdf4' }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.88rem', color: '#065f46' }}>{app.scholarshipName}</div>
+                    <div style={{ marginTop: 3, fontSize: '0.76rem', color: 'var(--text-muted, #64748b)' }}>
+                      อนุมัติ {app.awardDate ? formatThaiDate(app.awardDate.slice(0, 10)) : 'ไม่ระบุวันที่'} · รอบ {getApplicationRoundLabel(app)} · {app.trackingId}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
 
           {/* รายการใบสมัคร จัดกลุ่มตามปี */}
           {groups.map(group => (

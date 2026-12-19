@@ -9,6 +9,7 @@
 -- สำหรับฐานข้อมูลเดิม ให้รัน `supabase/staff_profile.sql` เพื่อเพิ่มฟิลด์ตำแหน่งในโปรไฟล์เจ้าหน้าที่
 -- สำหรับฐานข้อมูลเดิม ให้รัน `supabase/staff_email_login.sql` เพื่อลบ username จากบัญชีเจ้าหน้าที่
 -- สำหรับฐานข้อมูลเดิม ให้รัน `supabase/scholarship_bulk_dates.sql` เพื่อเพิ่มวันเริ่มรับสมัครของทุน
+-- สำหรับประวัติทุนที่ได้รับ ให้รัน `supabase/scholarship_award_history.sql` หลัง schema.sql
 -- สำหรับฐานข้อมูลเดิม ให้รัน `supabase/drop_site_settings.sql` เพื่อลบตารางตั้งค่าเว็บไซต์
 -- สำหรับระบบอีเมลรายวัน ให้ตั้งค่า Apps Script หรือ deploy Edge Function และกำหนด Secrets แยก
 -- ดูขั้นตอนตั้งเวลาส่งใน `supabase/daily_application_digest.sql` และคู่มือใน README.md

@@ -18,6 +18,7 @@ export interface Application {
   email: string;
   submissionDate: string;
   status: ApplicationStatus;
+  awardDate?: string;
   interviewDate: string;
   /** สถานที่สัมภาษณ์ (เมื่อสถานะเป็น interview) */
   interviewLocation?: string;

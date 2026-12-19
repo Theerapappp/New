@@ -82,6 +82,7 @@ interface ScholarshipContextType {
   isWizardModalOpen: boolean;
   isSuccessModalOpen: boolean;
   isMyApplicationsOpen: boolean;
+  myApplicationsView: 'applications' | 'awards';
   isCommitteeModalOpen: boolean;
   reviewingApplication: Application | null;
   latestTrackingId: string;
@@ -124,7 +125,7 @@ interface ScholarshipContextType {
   closeSuccessModal: () => void;
   /** ส่งคะแนนประเมินความพึงพอใจของใบสมัคร (1–5 ดาว + ความคิดเห็น) */
   rateApplication: (trackingId: string, rating: number, comment: string) => Promise<boolean>;
-  openMyApplications: () => void;
+  openMyApplications: (view?: 'applications' | 'awards') => void;
   closeMyApplications: () => void;
   openCommitteeReview: (trackingId: string) => void;
   closeCommitteeReview: () => void;
@@ -401,6 +402,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [isWizardModalOpen, setIsWizardModalOpen] = useState<boolean>(false);
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState<boolean>(false);
   const [isMyApplicationsOpen, setIsMyApplicationsOpen] = useState<boolean>(false);
+  const [myApplicationsView, setMyApplicationsView] = useState<'applications' | 'awards'>('applications');
   const [isCommitteeModalOpen, setIsCommitteeModalOpen] = useState<boolean>(false);
   const [reviewingApplication, setReviewingApplication] = useState<Application | null>(null);
   // สถานะรับสมัครคำนวณอัตโนมัติจากวันเปิด/ปิดรับ (เช็กวันใหม่ทุกนาที เผื่อเปิดเว็บค้างข้ามเที่ยงคืน)
@@ -1561,7 +1563,8 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   // หน้าต่าง "ใบสมัครของฉัน" สำหรับนักศึกษาติดตามสถานะ
-  const openMyApplications = useCallback(() => {
+  const openMyApplications = useCallback((view: 'applications' | 'awards' = 'applications') => {
+    setMyApplicationsView(view);
     setIsMyApplicationsOpen(true);
   }, []);
 
@@ -1728,6 +1731,9 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
         return {
           ...app,
           status,
+          awardDate: status === 'approved'
+            ? (app.status === 'approved' ? app.awardDate : new Date().toISOString())
+            : undefined,
           score,
           interviewDate: interviewDate || app.interviewDate,
           ...(interviewDetails
@@ -1774,7 +1780,16 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
       return;
     }
 
-    setApplications(prev => prev.map(app => (ids.has(app.trackingId) ? { ...app, status } : app)));
+    setApplications(prev => prev.map(app => {
+      if (!ids.has(app.trackingId)) return app;
+      return {
+        ...app,
+        status,
+        awardDate: status === 'approved'
+          ? (app.status === 'approved' ? app.awardDate : new Date().toISOString())
+          : undefined
+      };
+    }));
 
     if (isSupabaseConfigured()) {
       Promise.all(
@@ -1880,6 +1895,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
           return {
             ...app,
             status: 'approved',
+            awardDate: app.status === 'approved' ? app.awardDate : new Date().toISOString(),
             score: app.score ?? 90,
             committeeNotes: 'อนุมัติทุนการศึกษาโดยมติคณะกรรมการภาควิชาคณิตศาสตร์'
           };
@@ -2039,6 +2055,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
         isWizardModalOpen,
         isSuccessModalOpen,
         isMyApplicationsOpen,
+        myApplicationsView,
         isCommitteeModalOpen,
         reviewingApplication,
         latestTrackingId,
