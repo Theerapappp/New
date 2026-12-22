@@ -65,11 +65,11 @@ const toNumberOrZero = (value: unknown): number => {
 type AdminTab = 'applications' | 'scholarships' | 'news' | 'faq' | 'downloads' | 'ratings' | 'email' | 'accounts';
 type PrintListField = 'fullName' | 'studentId' | 'year' | 'scholarshipName';
 
-const PRINT_LIST_FIELDS: { key: PrintListField; label: string; heading: string }[] = [
-  { key: 'fullName', label: 'ชื่อ-นามสกุล', heading: 'ชื่อ-นามสกุล' },
-  { key: 'studentId', label: 'รหัสนักศึกษา', heading: 'รหัสนักศึกษา' },
-  { key: 'year', label: 'ชั้นปี', heading: 'ชั้นปี' },
-  { key: 'scholarshipName', label: 'ทุนที่สมัคร', heading: 'ทุนการศึกษาที่สมัคร' }
+const PRINT_LIST_FIELDS: { key: PrintListField; heading: string }[] = [
+  { key: 'studentId', heading: 'รหัสนักศึกษา' },
+  { key: 'fullName', heading: 'ชื่อ-นามสกุล' },
+  { key: 'year', heading: 'ชั้นปี' },
+  { key: 'scholarshipName', heading: 'ทุนการศึกษาที่สมัคร' }
 ];
 
 const SCHOLARSHIP_YEAR_PRESETS = [
@@ -174,9 +174,8 @@ export const AdminSection: React.FC = () => {
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const pendingPdfPopupRef = useRef<Window | null>(null);
   const activePdfPopupRef = useRef<Window | null>(null);
-  const [printListFields, setPrintListFields] = useState<PrintListField[]>(
-    PRINT_LIST_FIELDS.filter(field => field.key !== 'scholarshipName').map(field => field.key)
-  );
+  const pendingListPopupRef = useRef<Window | null>(null);
+  const activeListPopupRef = useRef<Window | null>(null);
 
   const getFullAddressText = (addr?: { houseNo?: string; moo?: string; soi?: string; road?: string; subDistrict?: string; district?: string; province?: string; zipCode?: string }) => {
     if (!addr) return '-';
@@ -444,6 +443,20 @@ export const AdminSection: React.FC = () => {
     return filteredApps;
   }, [filteredApps, selectedAppsList, selectedAppIds]);
 
+  const printListConditions = [
+    selectedAppIds.size > 0
+      ? `เลือกเฉพาะรายชื่อ (${printListApps.length} คน)`
+      : filterScope !== 'all'
+        ? `ประเภท: ${filterScope === 'internal' ? 'ทุนภายใน' : 'ทุนภายนอก'}`
+        : null,
+    selectedAppIds.size === 0 && filterType === 'all' ? 'ทุนการศึกษาทั้งหมด' : null,
+    filterStatus !== 'all' ? `สถานะ: ${filterStatus}` : 'ทุกสถานะ'
+  ].filter((condition): condition is string => Boolean(condition)).join(' | ');
+  const printListColumns = PRINT_LIST_FIELDS.filter(field => (
+    !(field.key === 'scholarshipName' && filterType !== 'all')
+    && !(field.key === 'year' && filterStudentYear !== 'all')
+  ));
+
   const handleToggleApp = (trackingId: string) => {
     setSelectedAppIds(prev => {
       const next = new Set(prev);
@@ -494,11 +507,54 @@ export const AdminSection: React.FC = () => {
   };
 
   const handlePrintList = () => {
+    const listWindow = window.open('', '_blank');
+    if (!listWindow) {
+      showToast('เบราว์เซอร์บล็อกแท็บใหม่ กรุณาอนุญาตป๊อปอัปแล้วลองอีกครั้ง', 'warning');
+      return;
+    }
+
+    listWindow.document.title = 'กำลังจัดเตรียมรายชื่อผู้สมัคร';
+    listWindow.document.body.textContent = 'กำลังจัดเตรียมรายงานรายชื่อผู้สมัคร...';
+    listWindow.document.body.style.cssText = 'font: 16px sans-serif; padding: 32px; color: #334155;';
+    pendingListPopupRef.current = listWindow;
+    activeListPopupRef.current = null;
+    setIsGeneratingPdf(true);
     setPrintModalState({
       isOpen: true,
       type: 'list'
     });
   };
+
+  useEffect(() => {
+    const listWindow = pendingListPopupRef.current;
+    if (!listWindow || !printModalState.isOpen || printModalState.type !== 'list') return;
+    if (activeListPopupRef.current === listWindow) return;
+    activeListPopupRef.current = listWindow;
+
+    const generatePdf = async () => {
+      if (listWindow.closed) {
+        pendingListPopupRef.current = null;
+        activeListPopupRef.current = null;
+        setPrintModalState(current => ({ ...current, isOpen: false }));
+        return;
+      }
+      const source = document.querySelector<HTMLElement>('.list-report-stack');
+      if (!source) throw new Error('Application list report content was not rendered');
+      await renderReportPdf(listWindow, source, 'scholarship-applicant-list.pdf');
+      pendingListPopupRef.current = null;
+      activeListPopupRef.current = null;
+      setPrintModalState(current => ({ ...current, isOpen: false }));
+    };
+
+    void generatePdf().catch(error => {
+      console.error('Failed to generate application list PDF:', error);
+      if (!listWindow.closed) listWindow.close();
+      if (pendingListPopupRef.current === listWindow) pendingListPopupRef.current = null;
+      if (activeListPopupRef.current === listWindow) activeListPopupRef.current = null;
+      showToast('สร้าง PDF รายชื่อผู้สมัครไม่สำเร็จ กรุณาลองอีกครั้ง', 'error');
+      setPrintModalState(current => ({ ...current, isOpen: false }));
+    }).finally(() => setIsGeneratingPdf(false));
+  }, [printModalState.isOpen, printModalState.type]);
 
   const handlePrintApplications = (appId?: string) => {
     let target = appId;
@@ -528,23 +584,28 @@ export const AdminSection: React.FC = () => {
     });
   };
 
-  const renderApplicationPdf = async (pdfWindow: Window, source: HTMLElement) => {
-    await document.fonts.ready;
-    const { default: html2pdf } = await import('html2pdf.js');
-    const pdf = await html2pdf()
-      .set({
-        margin: 0,
-        filename: 'scholarship-application.pdf',
-        image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-      })
-      .from(source)
-      .toPdf()
-      .get('pdf');
-    const pdfUrl = URL.createObjectURL(pdf.output('blob'));
-    if (!pdfWindow.closed) pdfWindow.location.replace(pdfUrl);
-    window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 5 * 60 * 1000);
+  const renderReportPdf = async (pdfWindow: Window, source: HTMLElement, filename: string) => {
+    source.classList.add('pdf-exporting');
+    try {
+      await document.fonts.ready;
+      const { default: html2pdf } = await import('html2pdf.js');
+      const pdf = await html2pdf()
+        .set({
+          margin: 0,
+          filename,
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        })
+        .from(source)
+        .toPdf()
+        .get('pdf');
+      const pdfUrl = URL.createObjectURL(pdf.output('blob'));
+      if (!pdfWindow.closed) pdfWindow.location.replace(pdfUrl);
+      window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 5 * 60 * 1000);
+    } finally {
+      source.classList.remove('pdf-exporting');
+    }
   };
 
   useEffect(() => {
@@ -556,7 +617,7 @@ export const AdminSection: React.FC = () => {
     const generatePdf = async () => {
       const source = document.querySelector<HTMLElement>('.application-report-stack');
       if (!source) throw new Error('Application PDF content was not rendered');
-      await renderApplicationPdf(pdfWindow, source);
+      await renderReportPdf(pdfWindow, source, 'scholarship-application.pdf');
       pendingPdfPopupRef.current = null;
       activePdfPopupRef.current = null;
       setPrintModalState(current => ({ ...current, isOpen: false }));
@@ -587,7 +648,7 @@ export const AdminSection: React.FC = () => {
     pdfWindow.document.body.style.cssText = 'font: 16px sans-serif; padding: 32px; color: #334155;';
     setIsGeneratingPdf(true);
     try {
-      await renderApplicationPdf(pdfWindow, source);
+      await renderReportPdf(pdfWindow, source, 'scholarship-application.pdf');
       setPrintModalState(current => ({ ...current, isOpen: false }));
     } catch (error) {
       console.error('Failed to generate application PDF:', error);
@@ -5573,47 +5634,13 @@ export const AdminSection: React.FC = () => {
 
               </div>
 
-              {printModalState.type === 'list' && (
-                <fieldset className="no-print" style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px 16px',
-                  flexWrap: 'wrap',
-                  margin: '12px 0 0',
-                  padding: '10px 0 0',
-                  border: 0,
-                  borderTop: '1px solid #e2e8f0'
-                }}>
-                  <legend style={{ padding: 0, marginBottom: 8, fontSize: '0.82rem', fontWeight: 700, color: 'var(--navy-800)' }}>
-                    เลือกข้อมูลในรายชื่อที่ต้องการพิมพ์
-                  </legend>
-                  {PRINT_LIST_FIELDS.map(field => (
-                    <label key={field.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', color: 'var(--navy-700)', cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={printListFields.includes(field.key)}
-                        disabled={printListFields.length === 1 && printListFields.includes(field.key)}
-                        onChange={(event) => {
-                          setPrintListFields(current => event.target.checked
-                            ? [...current, field.key]
-                            : current.filter(value => value !== field.key)
-                          );
-                        }}
-                        style={{ accentColor: '#111111' }}
-                      />
-                      {field.label}
-                    </label>
-                  ))}
-                </fieldset>
-              )}
-
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
                 <button
                   type="button"
                   onClick={() => printModalState.type === 'application'
                     ? void handleOpenApplicationPdfFromPreview()
                     : window.print()}
-                  disabled={isGeneratingPdf}
+                  disabled={isGeneratingPdf || printModalState.type === 'list'}
                   className="btn btn-primary print-action-button"
                   style={{
                     padding: '8px 22px',
@@ -5629,7 +5656,7 @@ export const AdminSection: React.FC = () => {
                       ? 'กำลังสร้าง PDF...'
                       : printModalState.type === 'application'
                         ? 'เปิด PDF ในแท็บใหม่'
-                        : 'พิมพ์ / บันทึก PDF'}
+                        : 'กำลังสร้าง PDF...'}
                   </span>
                 </button>
                 <button
@@ -5644,7 +5671,7 @@ export const AdminSection: React.FC = () => {
             </div>
 
             {/* Document Paper Container */}
-            <div className={`printable-report-area${printModalState.type === 'application' ? ' application-report-stack' : ''}`}>
+            <div className={`printable-report-area${printModalState.type === 'application' ? ' application-report-stack' : ' list-report-stack'}`}>
               {/* ========================================== */}
               {/* REPORT 1: รายชื่อผู้สมัคร (NAME LIST REPORT) */}
               {/* ========================================== */}
@@ -5652,14 +5679,16 @@ export const AdminSection: React.FC = () => {
                 <div className="list-report-page">
                   {/* Formal Header */}
                   <div className="list-report-header">
-                    <h1>รายงานรายชื่อผู้สมัครทุนการศึกษา</h1>
+                    <h1>
+                      {`รายงานรายชื่อผู้สมัคร${filterType === 'all' ? 'ทุนการศึกษา' : getFilterTypeLabel(filterType)}${filterStudentYear !== 'all' ? ` ชั้นปีที่ ${filterStudentYear.replace(/^ปี\s*/, '')}` : ''}`}
+                    </h1>
                     <div>ประจำปีการศึกษา 2568 ภาคการศึกษาที่ 1</div>
                   </div>
 
                   {/* Summary */}
                   <div className="list-report-summary">
                     <div>
-                      <strong>เงื่อนไข:</strong> {selectedAppIds.size > 0 ? `เลือกเฉพาะรายชื่อ (${printListApps.length} คน)` : `${filterScope !== 'all' ? `ประเภท: ${filterScope === 'internal' ? 'ทุนภายใน' : 'ทุนภายนอก'} | ` : ''}${filterType !== 'all' ? `ทุนการศึกษา: ${getFilterTypeLabel(filterType)}` : 'ทุนการศึกษาทั้งหมด'}`} | {filterStatus !== 'all' ? `สถานะ: ${filterStatus}` : 'ทุกสถานะ'}
+                      <strong>เงื่อนไข:</strong> {printListConditions}
                     </div>
                     <div>
                       <strong>จำนวนผู้สมัคร:</strong> {printListApps.length} คน | <strong>วันที่ออกรายงาน:</strong> {new Date().toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' })}
@@ -5671,7 +5700,7 @@ export const AdminSection: React.FC = () => {
                     <thead>
                       <tr>
                         <th style={{ textAlign: 'center', width: 40 }}>ลำดับ</th>
-                        {PRINT_LIST_FIELDS.filter(field => printListFields.includes(field.key)).map(field => (
+                        {printListColumns.map(field => (
                           <th key={field.key} style={{ textAlign: field.key === 'scholarshipName' ? 'left' : 'center' }}>
                             {field.heading}
                           </th>
@@ -5681,7 +5710,7 @@ export const AdminSection: React.FC = () => {
                     <tbody>
                       {printListApps.length === 0 ? (
                         <tr>
-                          <td colSpan={printListFields.length + 1} className="list-report-empty">
+                          <td colSpan={printListColumns.length + 1} className="list-report-empty">
                             ไม่พบข้อมูลผู้สมัครตามเงื่อนไขที่ระบุ
                           </td>
                         </tr>
@@ -5699,7 +5728,7 @@ export const AdminSection: React.FC = () => {
                           return (
                             <tr key={app.trackingId}>
                               <td style={{ textAlign: 'center' }}>{idx + 1}</td>
-                              {PRINT_LIST_FIELDS.filter(field => printListFields.includes(field.key)).map(field => (
+                              {printListColumns.map(field => (
                                 <td key={field.key} style={{
                                   textAlign: field.key === 'scholarshipName' ? 'left' : 'center',
                                   fontFamily: field.key === 'studentId' ? 'monospace' : undefined,

@@ -4834,6 +4834,16 @@ fieldset:disabled .form-input-light {
   font-family: 'Sarabun', 'Noto Sans Thai', system-ui, -apple-system, sans-serif;
 }
 
+.printable-report-area.pdf-exporting {
+  width: 210mm !important;
+  max-width: none !important;
+  min-height: 296mm !important;
+}
+
+.list-report-stack.pdf-exporting .list-report-page {
+  min-height: 276mm !important;
+}
+
 .application-report-stack {
   display: flex;
   width: 100%;
@@ -4858,6 +4868,12 @@ fieldset:disabled .form-input-light {
   border-radius: 2px;
   background: #ffffff;
   box-shadow: 0 8px 32px rgba(15, 23, 42, 0.18);
+}
+
+.application-report-stack.pdf-exporting .application-print-page {
+  width: 210mm !important;
+  max-width: none !important;
+  min-height: 296mm !important;
 }
 
 .application-report-stack > div {
