@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import packageJson from '../../../package.json';
 import { useScholarship } from '../../context/ScholarshipContext';
 import { StudentPersonalInfoForm } from '../profile/StudentPersonalInfoForm';
 import { validatePersonalInfo } from '../../utils/personalInfoValidation';
@@ -347,7 +348,7 @@ export const Navbar: React.FC = () => {
                       whiteSpace: 'nowrap'
                     }}
                   >
-                    beta 1.6
+                    {packageJson.version}
                   </span>
                 </span>
               <span className="brand-subtitle">
