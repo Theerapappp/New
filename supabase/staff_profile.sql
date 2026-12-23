@@ -1,3 +1,4 @@
--- Persist staff profile fields from the staff profile editor.
+-- Remove staff profile fields no longer stored in staff_users.
 ALTER TABLE public.staff_users
-  ADD COLUMN IF NOT EXISTS position CHARACTER VARYING;
+  DROP COLUMN IF EXISTS department,
+  DROP COLUMN IF EXISTS position;

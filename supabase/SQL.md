@@ -6,7 +6,7 @@
 -- ข้อมูลจริงจากฐานข้อมูลเดิม (เช่น ผู้ใช้/ใบสมัคร) ต้อง export/import แยกต่างหาก
 -- สำหรับฐานข้อมูลเดิม ให้รัน `supabase/remove_scholarship_codes.sql` หนึ่งครั้ง
 -- สำหรับฐานข้อมูลเดิม ให้รัน `supabase/application_tracking_id.sql` เพื่อเปิดใช้เลข YYTTYNNN และแปลงเลขที่ใบสมัครเดิม
--- สำหรับฐานข้อมูลเดิม ให้รัน `supabase/staff_profile.sql` เพื่อเพิ่มฟิลด์ตำแหน่งในโปรไฟล์เจ้าหน้าที่
+-- สำหรับฐานข้อมูลเดิม ให้รัน `supabase/staff_profile.sql` เพื่อลบคอลัมน์ department และ position ที่ระบบเจ้าหน้าที่ไม่ใช้งานแล้ว
 -- สำหรับฐานข้อมูลเดิม ให้รัน `supabase/staff_email_login.sql` เพื่อลบ username จากบัญชีเจ้าหน้าที่
 -- สำหรับฐานข้อมูลเดิม ให้รัน `supabase/scholarship_bulk_dates.sql` เพื่อเพิ่มวันเริ่มรับสมัครของทุน
 -- สำหรับประวัติทุนที่ได้รับ ให้รัน `supabase/scholarship_award_history.sql` หลัง schema.sql
@@ -25,8 +25,6 @@ CREATE TABLE public.staff_users (
   password text NOT NULL,
   name character varying NOT NULL,
   email character varying NOT NULL UNIQUE,
-  department character varying,
-  position character varying,
   role_id uuid NOT NULL,
   avatar_url text,
   is_active boolean NOT NULL DEFAULT true,

@@ -176,7 +176,7 @@ interface ScholarshipContextType {
   openLogoutModal: () => void;
   closeLogoutModal: () => void;
   updateCurrentUser: (updates: Partial<UserProfile>) => void;
-  saveStaffProfile: (updates: Pick<UserProfile, 'name' | 'email' | 'position' | 'avatarUrl'>) => Promise<boolean>;
+  saveStaffProfile: (updates: Pick<UserProfile, 'name' | 'email' | 'avatarUrl'>) => Promise<boolean>;
   login: (identifier: string, password: string, customName?: string) => Promise<{ success: boolean; message?: string }>;
   changeStaffCredentials: (newPassword: string, currentPassword?: string) => Promise<boolean>;
   logout: () => void;
@@ -512,8 +512,8 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
           name: staff.name,
           email: staff.email,
           faculty: 'คณะวิทยาศาสตร์ประยุกต์',
-          major: staff.department || 'งานกิจการนักศึกษาและทุนการศึกษา',
-          position: staff.position || staff.roleTitle || 'เจ้าหน้าที่',
+          major: 'งานกิจการนักศึกษาและทุนการศึกษา',
+          position: staff.roleTitle || 'เจ้าหน้าที่',
           avatarUrl: staff.avatarUrl,
           role: mapStaffRole(role) || 'officer'
         };
@@ -773,15 +773,14 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const saveStaffProfile = async (
-    updates: Pick<UserProfile, 'name' | 'email' | 'position' | 'avatarUrl'>
+    updates: Pick<UserProfile, 'name' | 'email' | 'avatarUrl'>
   ): Promise<boolean> => {
     if (!currentUser || (currentUser.role !== 'admin' && currentUser.role !== 'officer')) return false;
 
     const name = updates.name.trim();
     const email = updates.email.trim().toLowerCase();
-    const position = updates.position?.trim();
-    if (!name || !email || !position) {
-      showToast('กรุณากรอกชื่อ อีเมล และตำแหน่งให้ครบถ้วน', 'warning');
+    if (!name || !email) {
+      showToast('กรุณากรอกชื่อและอีเมลให้ครบถ้วน', 'warning');
       return false;
     }
 
@@ -791,7 +790,6 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
         .update({
           name,
           email,
-          position,
           avatar_url: updates.avatarUrl || null
         })
         .eq('email', currentUser.email.toLowerCase())
@@ -824,7 +822,6 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
       name,
       studentId: email,
       email,
-      position,
       avatarUrl: updates.avatarUrl || null
     });
     return true;
@@ -1159,8 +1156,8 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
         name: staff.name,
         email: staff.email,
         faculty: 'คณะวิทยาศาสตร์ประยุกต์',
-        major: staff.department || 'งานกิจการนักศึกษาและทุนการศึกษา',
-        position: staff.position || staff.roleTitle || 'เจ้าหน้าที่',
+        major: 'งานกิจการนักศึกษาและทุนการศึกษา',
+        position: staff.roleTitle || 'เจ้าหน้าที่',
         avatarUrl: staff.avatarUrl,
         role
       };

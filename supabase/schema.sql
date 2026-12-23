@@ -81,8 +81,6 @@ CREATE TABLE IF NOT EXISTS public.staff_users (
   password TEXT NOT NULL,
   name CHARACTER VARYING NOT NULL,
   email CHARACTER VARYING NOT NULL UNIQUE,
-  department CHARACTER VARYING,
-  position CHARACTER VARYING,
   role_id UUID NOT NULL,
   avatar_url TEXT,
   is_active BOOLEAN NOT NULL DEFAULT true,

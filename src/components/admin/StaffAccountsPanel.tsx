@@ -36,6 +36,12 @@ const RoleBadge: React.FC<{ roleName: string }> = ({ roleName }) => {
 
 type FormMode = { kind: 'create' } | { kind: 'edit'; account: StaffAccount };
 
+const splitStaffName = (fullName: string) => {
+  const parts = fullName.trim().split(/\s+/);
+  const lastName = parts.pop() || '';
+  return { firstName: parts.join(' '), lastName };
+};
+
 /** หน้าจัดการบัญชีเจ้าหน้าที่ (เฉพาะผู้ดูแลระบบ) */
 export const StaffAccountsPanel: React.FC = () => {
   const { currentUser, showToast } = useScholarship();
@@ -48,7 +54,7 @@ export const StaffAccountsPanel: React.FC = () => {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const [formMode, setFormMode] = useState<FormMode | null>(null);
-  const [form, setForm] = useState<StaffAccountInput>({ name: '', email: '', department: '', position: '', roleId: '' });
+  const [form, setForm] = useState<StaffAccountInput>({ firstName: '', lastName: '', email: '', roleId: '' });
   const [formPassword, setFormPassword] = useState('');
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -82,7 +88,6 @@ export const StaffAccountsPanel: React.FC = () => {
     return accounts.filter(a =>
       a.name.toLowerCase().includes(q) ||
       a.email.toLowerCase().includes(q) ||
-      a.department.toLowerCase().includes(q) ||
       roleInfoOf(a.roleName).label.toLowerCase().includes(q)
     );
   }, [accounts, search]);
@@ -96,14 +101,14 @@ export const StaffAccountsPanel: React.FC = () => {
   const isMe = (account: StaffAccount) => account.email.toLowerCase() === myEmail;
 
   const openCreate = () => {
-    setForm({ name: '', email: '', department: 'ภาควิชาคณิตศาสตร์', position: 'อาจารย์', roleId: viewerRole?.id || roles[0]?.id || '' });
+    setForm({ firstName: '', lastName: '', email: '', roleId: viewerRole?.id || roles[0]?.id || '' });
     setFormPassword(generateTempPassword());
     setFormError('');
     setFormMode({ kind: 'create' });
   };
 
   const openEdit = (account: StaffAccount) => {
-    setForm({ name: account.name, email: account.email, department: account.department, position: account.position, roleId: account.roleId });
+    setForm({ ...splitStaffName(account.name), email: account.email, roleId: account.roleId });
     setFormPassword('');
     setFormError('');
     setFormMode({ kind: 'edit', account });
@@ -113,7 +118,9 @@ export const StaffAccountsPanel: React.FC = () => {
     e.preventDefault();
     if (!formMode) return;
     const email = form.email.trim().toLowerCase();
-    if (!form.name.trim()) return setFormError('กรุณากรอกชื่อ-นามสกุล');
+    const firstName = form.firstName.trim();
+    const lastName = form.lastName.trim();
+    if (!firstName || !lastName) return setFormError('กรุณากรอกชื่อและนามสกุลให้ครบถ้วน');
     if (!STAFF_EMAIL_PATTERN.test(email)) return setFormError('รูปแบบอีเมลไม่ถูกต้อง');
     if (!form.roleId) return setFormError('กรุณาเลือกบทบาท');
     if (accounts.some(a => a.email.toLowerCase() === email && (formMode.kind === 'create' || a.id !== formMode.account.id))) {
@@ -134,7 +141,8 @@ export const StaffAccountsPanel: React.FC = () => {
     }
 
     setSaving(true);
-    const input: StaffAccountInput = { ...form, email };
+    const input: StaffAccountInput = { ...form, firstName, lastName, email };
+    const fullName = `${firstName} ${lastName}`;
     const result = formMode.kind === 'create'
       ? await staffAccountService.createAccount(input, formPassword)
       : await staffAccountService.updateAccount(formMode.account.id, input);
@@ -145,10 +153,10 @@ export const StaffAccountsPanel: React.FC = () => {
       return;
     }
     if (formMode.kind === 'create') {
-      setIssued({ name: input.name, email, password: formPassword });
-      showToast(`เพิ่มบัญชี ${input.name} แล้ว`, 'success');
+      setIssued({ name: fullName, email, password: formPassword });
+      showToast(`เพิ่มบัญชี ${fullName} แล้ว`, 'success');
     } else {
-      showToast(`บันทึกบัญชี ${input.name} แล้ว`, 'success');
+      showToast(`บันทึกบัญชี ${fullName} แล้ว`, 'success');
       if (isMe(formMode.account)) showToast('ข้อมูลบัญชีตัวเองจะอัปเดตเมื่อเข้าสู่ระบบใหม่', 'info');
     }
     setFormMode(null);
@@ -288,7 +296,6 @@ export const StaffAccountsPanel: React.FC = () => {
                 <tr style={{ textAlign: 'left', color: 'var(--text-muted)', fontSize: '0.8rem', borderBottom: '1px solid var(--border-light, #e2e8f0)' }}>
                   <th style={{ padding: '8px' }}>ชื่อ / อีเมล</th>
                   <th style={{ padding: '8px' }}>บทบาท</th>
-                  <th style={{ padding: '8px' }}>หน่วยงาน / ตำแหน่ง</th>
                   <th style={{ padding: '8px' }}>สถานะ</th>
                   <th style={{ padding: '8px', textAlign: 'right' }}>จัดการ</th>
                 </tr>
@@ -304,10 +311,6 @@ export const StaffAccountsPanel: React.FC = () => {
                       <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{account.email}</div>
                     </td>
                     <td style={{ padding: '10px 8px' }}><RoleBadge roleName={account.roleName} /></td>
-                    <td style={{ padding: '10px 8px', fontSize: '0.82rem' }}>
-                      <div>{account.department || '-'}</div>
-                      <div style={{ color: 'var(--text-muted)' }}>{account.position || ''}</div>
-                    </td>
                     <td style={{ padding: '10px 8px' }}>
                       <span style={{ fontSize: '0.78rem', fontWeight: 700, color: account.isActive ? '#047857' : '#64748b' }}>
                         {account.isActive ? '● ใช้งานได้' : '○ ปิดใช้งาน'}
@@ -349,8 +352,12 @@ export const StaffAccountsPanel: React.FC = () => {
         () => setFormMode(null),
         <>
           <div>
-            <label htmlFor="staff-name" style={label}>ชื่อ-นามสกุล *</label>
-            <input id="staff-name" style={input} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="เช่น ผศ.ดร.สมชาย ใจดี" required />
+            <label htmlFor="staff-first-name" style={label}>ชื่อ *</label>
+            <input id="staff-first-name" autoComplete="given-name" style={input} value={form.firstName} onChange={e => setForm({ ...form, firstName: e.target.value })} placeholder="เช่น สมชาย หรือ ผศ.ดร.สมชาย" required />
+          </div>
+          <div>
+            <label htmlFor="staff-last-name" style={label}>นามสกุล *</label>
+            <input id="staff-last-name" autoComplete="family-name" style={input} value={form.lastName} onChange={e => setForm({ ...form, lastName: e.target.value })} placeholder="นามสกุล" required />
           </div>
           <div>
             <label htmlFor="staff-email" style={label}>อีเมล (ใช้เข้าสู่ระบบ) *</label>
@@ -364,16 +371,6 @@ export const StaffAccountsPanel: React.FC = () => {
               ))}
             </select>
             {selectedRoleName && <div style={hint}>{roleInfoOf(selectedRoleName).description}</div>}
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-            <div>
-              <label htmlFor="staff-dept" style={label}>หน่วยงาน</label>
-              <input id="staff-dept" style={input} value={form.department} onChange={e => setForm({ ...form, department: e.target.value })} />
-            </div>
-            <div>
-              <label htmlFor="staff-pos" style={label}>ตำแหน่ง</label>
-              <input id="staff-pos" style={input} value={form.position} onChange={e => setForm({ ...form, position: e.target.value })} />
-            </div>
           </div>
           {formMode.kind === 'create' && (
             <div>

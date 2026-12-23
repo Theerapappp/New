@@ -12,8 +12,6 @@ export interface StaffAccount {
   id: string;
   name: string;
   email: string;
-  department: string;
-  position: string;
   isActive: boolean;
   createdAt: string;
   roleId: string;
@@ -22,10 +20,9 @@ export interface StaffAccount {
 }
 
 export interface StaffAccountInput {
-  name: string;
+  firstName: string;
+  lastName: string;
   email: string;
-  department: string;
-  position: string;
   roleId: string;
 }
 
@@ -71,6 +68,9 @@ const RLS_HINT = 'ฐานข้อมูลไม่อนุญาต กร�
 
 type Result = { ok: true } | { ok: false; message: string };
 
+const getFullName = (input: StaffAccountInput): string =>
+  `${input.firstName.trim()} ${input.lastName.trim()}`.trim();
+
 const toMessage = (error: { code?: string; message?: string } | null, fallback: string): string => {
   if (!error) return fallback;
   if (error.code === '23505') return 'อีเมลนี้มีบัญชีอยู่แล้ว';
@@ -92,7 +92,7 @@ export const staffAccountService = {
   async listAccounts(): Promise<StaffAccount[]> {
     const { data, error } = await supabase
       .from('staff_users')
-      .select('id, name, email, department, position, is_active, created_at, role_id, staff_roles(role_name, role_title)')
+      .select('id, name, email, is_active, created_at, role_id, staff_roles(role_name, role_title)')
       .order('created_at', { ascending: true });
     if (error || !data) {
       if (error) console.error('โหลดบัญชีเจ้าหน้าที่ไม่สำเร็จ:', error.message);
@@ -105,8 +105,6 @@ export const staffAccountService = {
         id: String(row.id),
         name: String(row.name || ''),
         email: String(row.email || ''),
-        department: String(row.department || ''),
-        position: String(row.position || ''),
         isActive: row.is_active !== false,
         createdAt: String(row.created_at || ''),
         roleId: String(row.role_id || ''),
@@ -122,10 +120,8 @@ export const staffAccountService = {
       .from('staff_users')
       .insert([{
         password,
-        name: input.name.trim(),
+        name: getFullName(input),
         email,
-        department: input.department.trim() || null,
-        position: input.position.trim() || null,
         role_id: input.roleId,
         is_active: true
       }])
@@ -140,10 +136,8 @@ export const staffAccountService = {
     const { data, error } = await supabase
       .from('staff_users')
       .update({
-        name: input.name.trim(),
+        name: getFullName(input),
         email,
-        department: input.department.trim() || null,
-        position: input.position.trim() || null,
         role_id: input.roleId
       })
       .eq('id', id)

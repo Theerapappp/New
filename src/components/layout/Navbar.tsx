@@ -16,7 +16,6 @@ import {
 import { isStudentUniversityEmail } from '../../utils/studentRegistrationValidation';
 import {
   AtSign,
-  BriefcaseBusiness,
   Camera,
   ClipboardList,
   GraduationCap,
@@ -54,6 +53,13 @@ export const Navbar: React.FC = () => {
   const staffNamePart = displayFullName.replace(/^(นางสาว|นาย|นาง|น\.ส\.)\s*/, '').split(' ')[0] || displayFullName;
   const staffInitials = staffNamePart.replace(/^[เแโใไ]/, '').slice(0, 1) || (isStudent ? 'น' : 'S');
 
+  const splitStaffName = (fullName: string) => {
+    const parts = fullName.trim().split(/\s+/).filter(Boolean);
+    if (parts.length < 2) return { firstName: parts[0] || '', lastName: '' };
+    const lastName = parts.pop() || '';
+    return { firstName: parts.join(' '), lastName };
+  };
+
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isStaffProfilePageOpen, setIsStaffProfilePageOpen] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
@@ -64,6 +70,7 @@ export const Navbar: React.FC = () => {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [staffNameForm, setStaffNameForm] = useState(() => splitStaffName(currentUser?.name || ''));
 
   const openProfileEditor = () => {
     setCurrentPassword('');
@@ -81,7 +88,6 @@ export const Navbar: React.FC = () => {
     major: isStudent ? normalizeMajorName(currentUser?.major) : (currentUser?.major || ''),
     year: calculateStudentYear(currentUser?.studentId, currentUser?.year),
     gpax: currentUser?.gpax !== undefined ? String(currentUser.gpax) : '3.00',
-    position: currentUser?.position || (currentUser?.role === 'admin' ? 'เจ้าหน้าที่ธุรการ/กรรมการทุน' : currentUser?.major || ''),
     avatarUrl: currentUser?.avatarUrl || ''
   });
 
@@ -91,6 +97,7 @@ export const Navbar: React.FC = () => {
 
   useEffect(() => {
     if (currentUser) {
+      setStaffNameForm(splitStaffName(currentUser.name));
       setProfileForm({
         name: currentUser.name,
         email: currentUser.email,
@@ -98,7 +105,6 @@ export const Navbar: React.FC = () => {
         major: isStudent ? normalizeMajorName(currentUser.major) : (currentUser.major || ''),
         year: calculateStudentYear(currentUser.studentId, currentUser.year),
         gpax: currentUser.gpax !== undefined ? String(currentUser.gpax) : '3.00',
-        position: currentUser.position || (currentUser.role === 'admin' ? 'เจ้าหน้าที่ธุรการ/กรรมการทุน' : currentUser.major || ''),
         avatarUrl: currentUser.avatarUrl || ''
       });
       setPersonalForm(
@@ -217,17 +223,17 @@ export const Navbar: React.FC = () => {
       return;
     }
 
-    // Staff Profile Save
-    if (!profileForm.position.trim()) {
-      showToast('กรุณากรอกตำแหน่งให้ครบถ้วน', 'warning');
+    const firstName = staffNameForm.firstName.trim();
+    const lastName = staffNameForm.lastName.trim();
+    if (!firstName || !lastName) {
+      showToast('กรุณากรอกชื่อและนามสกุลให้ครบถ้วน', 'warning');
       return;
     }
 
     const saved = await saveStaffProfile({
-      name: trimmedName,
+      name: `${firstName} ${lastName}`,
       email: trimmedEmail,
-      avatarUrl: profileForm.avatarUrl || null,
-      position: profileForm.position.trim()
+      avatarUrl: profileForm.avatarUrl || null
     });
     if (!saved) return;
     setIsProfileMenuOpen(false);
@@ -702,34 +708,36 @@ export const Navbar: React.FC = () => {
                     <span className="acct-card-icon"><UserRound size={17} /></span>
                     <div>
                       <strong>ข้อมูลโปรไฟล์</strong>
-                      <span>ชื่อและตำแหน่งจะแสดงในระบบ อีเมลใช้สำหรับเข้าสู่ระบบ</span>
+                      <span>ชื่อและบทบาทจะแสดงในระบบ อีเมลใช้สำหรับเข้าสู่ระบบ</span>
                     </div>
                   </div>
 
                   <div className="acct-grid">
                     <div className="acct-field">
-                      <label htmlFor="staff-profile-name">ชื่อ-นามสกุล</label>
+                      <label htmlFor="staff-profile-first-name">ชื่อ</label>
                       <div className="acct-input">
                         <UserRound size={17} aria-hidden="true" />
                         <input
-                          id="staff-profile-name"
-                          value={profileForm.name}
-                          onChange={(e) => setProfileForm(prev => ({ ...prev, name: e.target.value }))}
-                          placeholder="ชื่อ-นามสกุล"
+                          id="staff-profile-first-name"
+                          autoComplete="given-name"
+                          value={staffNameForm.firstName}
+                          onChange={(e) => setStaffNameForm(prev => ({ ...prev, firstName: e.target.value }))}
+                          placeholder="ชื่อ"
                           required
                         />
                       </div>
                     </div>
 
                     <div className="acct-field">
-                      <label htmlFor="staff-profile-position">ตำแหน่ง</label>
+                      <label htmlFor="staff-profile-last-name">นามสกุล</label>
                       <div className="acct-input">
-                        <BriefcaseBusiness size={17} aria-hidden="true" />
+                        <UserRound size={17} aria-hidden="true" />
                         <input
-                          id="staff-profile-position"
-                          value={profileForm.position}
-                          onChange={(e) => setProfileForm(prev => ({ ...prev, position: e.target.value }))}
-                          placeholder="เช่น อาจารย์ / เจ้าหน้าที่ธุรการ"
+                          id="staff-profile-last-name"
+                          autoComplete="family-name"
+                          value={staffNameForm.lastName}
+                          onChange={(e) => setStaffNameForm(prev => ({ ...prev, lastName: e.target.value }))}
+                          placeholder="นามสกุล"
                           required
                         />
                       </div>
@@ -1051,15 +1059,34 @@ export const Navbar: React.FC = () => {
                 /* Staff Profile Form Fields */
                 <div className="staff-profile-edit-fields staff-profile-staff-fields">
                   <div className="staff-profile-edit-field">
-                    <label>ชื่อ-นามสกุล</label>
+                    <label htmlFor="staff-modal-first-name">ชื่อ</label>
                     <div className="staff-profile-input-wrap">
                       <UserRound size={17} aria-hidden="true" />
                       <input
+                        id="staff-modal-first-name"
                         className="form-input-light"
-                        aria-label="ชื่อ-นามสกุล"
-                        value={profileForm.name}
-                        onChange={(e) => setProfileForm(prev => ({ ...prev, name: e.target.value }))}
-                        placeholder="ชื่อ-นามสกุล"
+                        autoComplete="given-name"
+                        aria-label="ชื่อ"
+                        value={staffNameForm.firstName}
+                        onChange={(e) => setStaffNameForm(prev => ({ ...prev, firstName: e.target.value }))}
+                        placeholder="ชื่อ"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="staff-profile-edit-field">
+                    <label htmlFor="staff-modal-last-name">นามสกุล</label>
+                    <div className="staff-profile-input-wrap">
+                      <UserRound size={17} aria-hidden="true" />
+                      <input
+                        id="staff-modal-last-name"
+                        className="form-input-light"
+                        autoComplete="family-name"
+                        aria-label="นามสกุล"
+                        value={staffNameForm.lastName}
+                        onChange={(e) => setStaffNameForm(prev => ({ ...prev, lastName: e.target.value }))}
+                        placeholder="นามสกุล"
                         required
                       />
                     </div>
@@ -1078,14 +1105,6 @@ export const Navbar: React.FC = () => {
                     <div className="staff-profile-input-wrap">
                       <Mail size={17} aria-hidden="true" />
                       <input type="email" className="form-input-light" aria-label="อีเมล" value={profileForm.email} onChange={(e) => setProfileForm(prev => ({ ...prev, email: e.target.value }))} placeholder="อีเมล" required />
-                    </div>
-                  </div>
-
-                  <div className="staff-profile-edit-field">
-                    <label>ตำแหน่ง</label>
-                    <div className="staff-profile-input-wrap">
-                      <BriefcaseBusiness size={17} aria-hidden="true" />
-                      <input className="form-input-light" aria-label="ตำแหน่ง" value={profileForm.position} onChange={(e) => setProfileForm(prev => ({ ...prev, position: e.target.value }))} placeholder="ตำแหน่ง" required />
                     </div>
                   </div>
 

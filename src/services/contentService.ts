@@ -6,8 +6,6 @@ export interface StaffSessionUser {
   id: string;
   name: string;
   email: string;
-  department: string | null;
-  position: string | null;
   avatarUrl: string | null;
   roleName: string;
   roleTitle: string | null;

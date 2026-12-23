@@ -18,9 +18,9 @@ CREATE POLICY "Public insert staff_users" ON public.staff_users FOR INSERT WITH 
 CREATE POLICY "Public delete staff_users" ON public.staff_users FOR DELETE USING (true);
 
 -- 3) ตัวอย่างเพิ่มบัญชีอาจารย์ด้วย SQL (ไม่จำเป็น ใช้หน้า "จัดการบัญชี" ในเว็บแทนได้)
--- INSERT INTO public.staff_users (username, password, name, email, department, position, role_id)
--- VALUES ('teacher@kmutnb.ac.th', 'เปลี่ยนรหัสนี้', 'อ.ตัวอย่าง ใจดี', 'teacher@kmutnb.ac.th',
---         'ภาควิชาคณิตศาสตร์', 'อาจารย์', 'f0000000-0000-0000-0000-000000000003');
+-- INSERT INTO public.staff_users (password, name, email, role_id)
+-- VALUES ('เปลี่ยนรหัสนี้', 'อ.ตัวอย่าง ใจดี', 'teacher@kmutnb.ac.th',
+--         'f0000000-0000-0000-0000-000000000003');
 
 -- ตรวจสอบ: ควรเห็น 3 บทบาท (admin, committee, viewer)
 SELECT id, role_name, role_title FROM public.staff_roles ORDER BY id;

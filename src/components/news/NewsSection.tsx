@@ -1,12 +1,27 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { Search } from 'lucide-react';
 import { Announcement } from '../../types/common';
 import { useScholarship } from '../../context/ScholarshipContext';
 
 export const NewsSection: React.FC = () => {
   const { announcements } = useScholarship();
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedNews, setSelectedNews] = useState<Announcement | null>(null);
   const [showAllNews, setShowAllNews] = useState(false);
-  const visibleAnnouncements = showAllNews ? announcements : announcements.slice(0, 3);
+  const normalizedQuery = searchQuery.trim().toLocaleLowerCase();
+  const filteredAnnouncements = useMemo(() => {
+    if (!normalizedQuery) return announcements;
+
+    return announcements.filter(item =>
+      [item.title, item.summary, item.tag, item.date]
+        .join(' ')
+        .toLocaleLowerCase()
+        .includes(normalizedQuery)
+    );
+  }, [announcements, normalizedQuery]);
+  const visibleAnnouncements = normalizedQuery || showAllNews
+    ? filteredAnnouncements
+    : filteredAnnouncements.slice(0, 3);
 
   const handleOpenNews = (news: Announcement) => {
     setSelectedNews(news);
@@ -23,6 +38,17 @@ export const NewsSection: React.FC = () => {
           <span className="section-tag-minimal">News &amp; Announcements</span>
           <h2 className="section-title">ข่าวสาร</h2>
         </div>
+
+        <label className="directory-search">
+          <Search size={18} aria-hidden="true" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="ค้นหาข่าวสารและประกาศ..."
+            aria-label="ค้นหาข่าวสารและประกาศ"
+          />
+        </label>
 
         {/* News Grid - Minimalist 3 Columns */}
         {visibleAnnouncements.length > 0 ? (
@@ -67,9 +93,13 @@ export const NewsSection: React.FC = () => {
             ))}
           </div>
         ) : (
-          <p className="section-subtitle">ขณะนี้ยังไม่มีข่าวสารและประกาศ</p>
+          <p className="section-subtitle" role={normalizedQuery ? 'status' : undefined}>
+            {normalizedQuery
+              ? `ไม่พบข่าวสารหรือประกาศที่ตรงกับ “${searchQuery.trim()}”`
+              : 'ขณะนี้ยังไม่มีข่าวสารและประกาศ'}
+          </p>
         )}
-        {announcements.length > 3 && (
+        {!normalizedQuery && announcements.length > 3 && (
           <button
             type="button"
             className="section-view-more"

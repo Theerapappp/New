@@ -31,8 +31,6 @@ interface StaffRecord {
   id: string;
   name: string;
   email: string;
-  department: string | null;
-  position: string | null;
   avatar_url: string | null;
   staff_roles: { role_name: string; role_title: string | null } | { role_name: string; role_title: string | null }[] | null;
 }
@@ -46,8 +44,6 @@ const toPublicUser = (staff: StaffRecord) => {
     id: staff.id,
     name: staff.name,
     email: staff.email,
-    department: staff.department,
-    position: staff.position,
     avatarUrl: staff.avatar_url,
     roleName: role?.role_name || '',
     roleTitle: role?.role_title || null
@@ -131,7 +127,7 @@ Deno.serve(async (req: Request) => {
 
       const { data, error } = await supabaseAdmin
         .from('staff_users')
-        .select('id, name, email, department, position, avatar_url, staff_roles(role_name, role_title)')
+        .select('id, name, email, avatar_url, staff_roles(role_name, role_title)')
         .eq('id', claims.sub)
         .eq('is_active', true)
         .maybeSingle();
@@ -151,7 +147,7 @@ Deno.serve(async (req: Request) => {
 
       const { data, error } = await supabaseAdmin
         .from('staff_users')
-        .select('id, name, email, department, position, avatar_url, staff_roles(role_name, role_title)')
+        .select('id, name, email, avatar_url, staff_roles(role_name, role_title)')
         .eq('email', email.trim().toLowerCase())
         .eq('password', password)
         .eq('is_active', true)

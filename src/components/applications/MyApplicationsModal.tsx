@@ -3,7 +3,6 @@ import { useScholarship } from '../../context/ScholarshipContext';
 import { useMyApplications } from '../../hooks/useMyApplications';
 import { Application } from '../../types/application';
 import { formatThaiDate } from '../../utils/dateFormatter';
-import { STATUS_META } from '../../utils/applicationStatus';
 import { formatInterviewDateTime } from '../../utils/interview';
 import { getApplicationRoundLabel } from '../../utils/scholarshipRound';
 
@@ -218,8 +217,6 @@ const NextStepNote: React.FC<{ app: Application; onGoDownloads: () => void }> = 
 };
 
 const ApplicationStatusCard: React.FC<{ app: Application; onGoDownloads: () => void }> = ({ app, onGoDownloads }) => {
-  const meta = STATUS_META[app.status] ?? STATUS_META.submitted;
-
   return (
     <article
       style={{
@@ -242,20 +239,6 @@ const ApplicationStatusCard: React.FC<{ app: Application; onGoDownloads: () => v
             {' · '}รอบ {getApplicationRoundLabel(app)}
           </div>
         </div>
-        <span
-          style={{
-            flexShrink: 0,
-            fontSize: '0.78rem',
-            fontWeight: 700,
-            padding: '4px 12px',
-            borderRadius: 999,
-            color: meta.color,
-            background: meta.bg,
-            border: `1px solid ${meta.border}`
-          }}
-        >
-          {meta.label}
-        </span>
       </div>
 
       <StatusTimeline steps={buildSteps(app)} isInterview={app.status === 'interview'} />
@@ -270,7 +253,7 @@ const ApplicationStatusCard: React.FC<{ app: Application; onGoDownloads: () => v
 
 export const MyApplicationsModal: React.FC = () => {
   const { isMyApplicationsOpen, myApplicationsView, closeMyApplications, currentUser, scrollToSection, scholarships } = useScholarship();
-  const { isStudent, myApplications, counts } = useMyApplications();
+  const { isStudent, myApplications } = useMyApplications();
   const [activeView, setActiveView] = React.useState(myApplicationsView);
   const awardedApplications = myApplications
     .filter(app => app.status === 'approved')
@@ -296,14 +279,6 @@ export const MyApplicationsModal: React.FC = () => {
     scrollToSection(sectionId);
   };
 
-  const summary = [
-    { label: 'ทั้งหมด', value: counts.total, color: 'var(--text-main, #0f172a)' },
-    { label: 'รอพิจารณา', value: counts.submitted, color: STATUS_META.submitted.color },
-    { label: 'รอสัมภาษณ์', value: counts.interview, color: STATUS_META.interview.color },
-    { label: 'อนุมัติแล้ว', value: counts.approved, color: STATUS_META.approved.color },
-    { label: 'ไม่ผ่าน', value: counts.rejected, color: STATUS_META.rejected.color }
-  ];
-
   return (
     <div
       className="modal-backdrop open"
@@ -322,27 +297,26 @@ export const MyApplicationsModal: React.FC = () => {
         </div>
 
         <div className="modal-body">
-          {activeView === 'applications' && (
-            <div role="tablist" aria-label="รายการใบสมัครและประวัติทุน" style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-              <button
-                type="button"
-                role="tab"
-                aria-selected
-                className="btn btn-primary btn-sm"
-              >
-                สถานะใบสมัคร
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={false}
-                className="btn btn-secondary btn-sm"
-                onClick={() => setActiveView('awards')}
-              >
-                ทุนที่เคยได้รับ ({awardedApplications.length})
-              </button>
-            </div>
-          )}
+          <div role="tablist" aria-label="รายการใบสมัครและประวัติทุน" style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === 'applications'}
+              className={`btn ${activeView === 'applications' ? 'btn-primary' : 'btn-secondary'} btn-sm`}
+              onClick={() => setActiveView('applications')}
+            >
+              สถานะใบสมัคร
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === 'awards'}
+              className={`btn ${activeView === 'awards' ? 'btn-primary' : 'btn-secondary'} btn-sm`}
+              onClick={() => setActiveView('awards')}
+            >
+              ทุนที่เคยได้รับ ({awardedApplications.length})
+            </button>
+          </div>
           {activeView === 'awards' ? (
             awardedApplications.length === 0 ? (
               <div role="status" style={{ textAlign: 'center', padding: '28px 12px', color: 'var(--text-muted, #64748b)' }}>
@@ -383,31 +357,6 @@ export const MyApplicationsModal: React.FC = () => {
             </div>
           ) : (
             <>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
-                  gap: 8,
-                  marginBottom: 18
-                }}
-              >
-                {summary.map(item => (
-                  <div
-                    key={item.label}
-                    style={{
-                      padding: '10px 10px',
-                      borderRadius: 12,
-                      minWidth: 0,
-                      background: 'var(--surface-ground, #f8fafc)',
-                      border: '1px solid var(--border-light, #e2e8f0)'
-                    }}
-                  >
-                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted, #64748b)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.label}</div>
-                    <div style={{ fontSize: '1.35rem', fontWeight: 700, color: item.color, lineHeight: 1.3 }}>{item.value}</div>
-                  </div>
-                ))}
-              </div>
-
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {myApplications.map(app => (
                   <ApplicationStatusCard key={app.trackingId} app={app} onGoDownloads={() => goTo('downloads')} />
@@ -417,11 +366,6 @@ export const MyApplicationsModal: React.FC = () => {
           )}
         </div>
 
-        <div className="modal-footer">
-          <button type="button" className="btn btn-secondary btn-sm" onClick={closeMyApplications}>
-            ปิดหน้าต่าง
-          </button>
-        </div>
       </div>
     </div>
   );
