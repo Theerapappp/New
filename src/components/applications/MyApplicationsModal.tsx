@@ -287,9 +287,6 @@ export const MyApplicationsModal: React.FC = () => {
         <div className="modal-header">
           <div>
             <h3 id="my-apps-title" style={{ margin: 0 }}>{activeView === 'awards' ? 'ประวัติทุน' : 'ใบสมัครของฉัน'}</h3>
-            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted, #64748b)', marginTop: 2 }}>
-              {currentUser.name} · รหัส {currentUser.studentId}
-            </div>
           </div>
           <button type="button" className="modal-close-btn" onClick={closeMyApplications} aria-label="ปิดหน้าต่าง">
             &times;

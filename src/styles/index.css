@@ -168,7 +168,6 @@ button, input, select, textarea {
   display: flex;
   align-items: center;
   gap: 12px;
-  cursor: pointer;
   flex-shrink: 0;
 }
 
@@ -183,9 +182,10 @@ button, input, select, textarea {
   border: 1px solid rgba(148, 163, 184, 0.2);
   transition: transform var(--transition-fast);
   flex-shrink: 0;
+  cursor: pointer;
 }
 
-.brand-wrapper:hover .brand-logo-img {
+.brand-logo-img:hover {
   transform: scale(1.08);
 }
 
@@ -3446,7 +3446,6 @@ body:has(.modal-backdrop.open) {
 
 .login-entry-card {
   width: 100%;
-  max-width: min(680px, 100%) !important;
   max-height: calc(100dvh - 48px);
 }
 

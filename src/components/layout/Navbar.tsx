@@ -62,6 +62,7 @@ export const Navbar: React.FC = () => {
   };
 
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [isVersionDialogOpen, setIsVersionDialogOpen] = useState(false);
   const [isStaffProfilePageOpen, setIsStaffProfilePageOpen] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [shouldScrollToPersonalInfo, setShouldScrollToPersonalInfo] = useState(false);
@@ -139,6 +140,15 @@ export const Navbar: React.FC = () => {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isStaffProfilePageOpen]);
+
+  useEffect(() => {
+    if (!isVersionDialogOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsVersionDialogOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isVersionDialogOpen]);
 
   const handleProfileImageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
@@ -308,6 +318,8 @@ export const Navbar: React.FC = () => {
             onClick={() => {
               const nav = document.querySelector('.nav-links');
               nav?.classList.toggle('mobile-open');
+              setIsProfileMenuOpen(false);
+              setIsEditingProfile(false);
             }}
             aria-label="Toggle mobile menu"
           >
@@ -318,12 +330,7 @@ export const Navbar: React.FC = () => {
             </svg>
           </button>
         )}
-        <div
-          className="brand-wrapper"
-          onClick={() => (isStaffMode && !isPreviewMode) ? window.scrollTo({ top: 0, behavior: 'smooth' }) : scrollToSection('hero')}
-          role="button"
-          tabIndex={0}
-        >
+        <div className="brand-wrapper">
           <img
             src="/logo.png"
             alt="ภาควิชาคณิตศาสตร์ มจพ."
@@ -333,9 +340,14 @@ export const Navbar: React.FC = () => {
             {!(isStaffMode && !isPreviewMode) && (
               <>
                 <span className="brand-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span>ระบบทุนการศึกษา ภาควิชาคณิตศาสตร์</span>
-                  <span
+                  <span>ทุนการศึกษา ภาควิชาคณิตศาสตร์</span>
+                  <button
+                    type="button"
+                    onClick={() => setIsVersionDialogOpen(true)}
+                    aria-label={`ดูรายการอัปเดตเวอร์ชัน ${packageJson.version}`}
                     style={{
+                      appearance: 'none',
+                      fontFamily: 'inherit',
                       fontSize: '0.68rem',
                       fontWeight: 600,
                       padding: '2px 8px',
@@ -345,11 +357,12 @@ export const Navbar: React.FC = () => {
                       border: '1px solid #a7f3d0',
                       letterSpacing: '0.02em',
                       lineHeight: 1.4,
-                      whiteSpace: 'nowrap'
+                      whiteSpace: 'nowrap',
+                      cursor: 'pointer'
                     }}
                   >
                     {packageJson.version}
-                  </span>
+                  </button>
                 </span>
               <span className="brand-subtitle">
                 คณะวิทยาศาสตร์ประยุกต์ มหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ
@@ -366,7 +379,7 @@ export const Navbar: React.FC = () => {
             <>
               {/* Desktop Nav */}
               <ul className="nav-links">
-                <li><button className="nav-item" onClick={() => { scrollToSection('hero'); document.querySelector('.nav-links')?.classList.remove('mobile-open'); }}>หน้าหลัก</button></li>
+                <li><button className="nav-item" onClick={() => { window.scrollTo({ top: 0, behavior: 'smooth' }); document.querySelector('.nav-links')?.classList.remove('mobile-open'); }}>หน้าหลัก</button></li>
                 {isStudent && (
                   <li><button className="nav-item" onClick={() => { openMyApplications(); document.querySelector('.nav-links')?.classList.remove('mobile-open'); }}>สถานะใบสมัคร</button></li>
                 )}
@@ -407,6 +420,7 @@ export const Navbar: React.FC = () => {
                 type="button"
                 data-profile-menu-trigger="true"
                 onClick={() => {
+                  document.querySelector('.nav-links')?.classList.remove('mobile-open');
                   setIsProfileMenuOpen(prev => !prev);
                   setIsEditingProfile(false);
                 }}
@@ -1143,7 +1157,6 @@ export const Navbar: React.FC = () => {
                 <h3>เปลี่ยนรหัสผ่าน</h3>
                 <p>กรอกรหัสผ่านเดิมและรหัสผ่านใหม่เพื่อยืนยัน</p>
               </div>
-              <button type="button" className="staff-profile-close" onClick={() => setIsChangingPassword(false)} aria-label="ปิดหน้าต่าง">✕</button>
             </div>
             <form onSubmit={(event) => { event.preventDefault(); void handleChangePassword(); }}>
               <div className="staff-password-fields">
@@ -1187,6 +1200,44 @@ export const Navbar: React.FC = () => {
                 <button type="submit" className="btn btn-primary">บันทึกรหัสผ่าน</button>
               </div>
             </form>
+          </div>
+        </div>,
+        document.body
+      )}
+      {isVersionDialogOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          className="modal-backdrop open"
+          style={{ zIndex: 2600 }}
+          onClick={() => setIsVersionDialogOpen(false)}
+        >
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="version-updates-title"
+            onClick={event => event.stopPropagation()}
+            style={{ maxWidth: 480, width: 'min(100%, 480px)' }}
+          >
+            <div className="modal-header">
+              <h3 id="version-updates-title" style={{ margin: 0 }}>รายการอัปเดต v{packageJson.version}</h3>
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={() => setIsVersionDialogOpen(false)}
+                aria-label="ปิดรายการอัปเดต"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className="modal-body" style={{ padding: '20px 28px' }}>
+              <ul style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 10 }}>
+                <li>ปรับเมนูมือถือและเมนูโปรไฟล์ไม่ให้แสดงซ้อนกัน</li>
+                <li>ปรับหน้าประวัติทุนและหน้าต่างเปลี่ยนรหัสผ่าน</li>
+                <li>ย่อหน้าต่างเข้าสู่ระบบบนจอคอม</li>
+                <li>ปรับปุ่มหน้าหลักให้เลื่อนกลับบนสุด</li>
+                <li>เปลี่ยนชื่อแถบเว็บไซต์และปรับ hover ของโลโก้</li>
+              </ul>
+            </div>
           </div>
         </div>,
         document.body
