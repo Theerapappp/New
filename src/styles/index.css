@@ -3669,6 +3669,48 @@ body:has(.modal-backdrop.open) {
   overscroll-behavior: contain;
 }
 
+.scholarship-modal-backdrop {
+  padding: 16px;
+}
+
+.scholarship-modal {
+  width: 100%;
+  max-width: none;
+  height: calc(100vh - 32px);
+  max-height: calc(100vh - 32px);
+}
+
+.scholarship-modal .modal-header {
+  padding: 12px 24px;
+}
+
+.scholarship-modal .modal-body {
+  padding: 14px 24px;
+}
+
+.scholarship-modal .modal-footer {
+  padding: 10px 24px;
+}
+
+.scholarship-modal .form-group {
+  gap: 4px;
+}
+
+.scholarship-modal .form-group label {
+  margin-bottom: 0;
+  font-size: 0.78rem !important;
+}
+
+.scholarship-modal .form-input-light {
+  min-height: 40px;
+  padding: 7px 12px;
+  font-size: 0.88rem;
+}
+
+.scholarship-modal select.form-input-light {
+  padding-right: 32px;
+}
+
 .modal-footer {
   padding: 16px 28px;
   border-top: 1px solid var(--border-light);
@@ -3676,6 +3718,35 @@ body:has(.modal-backdrop.open) {
   display: flex;
   justify-content: flex-end;
   gap: 12px;
+}
+
+@media (max-width: 768px) {
+  .scholarship-modal-backdrop {
+    padding: 8px;
+  }
+
+  .scholarship-modal {
+    height: calc(100dvh - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+
+  .scholarship-modal .modal-header {
+    padding: 10px 16px;
+  }
+
+  .scholarship-modal .modal-body {
+    padding: 12px 16px;
+  }
+
+  .scholarship-modal .modal-footer {
+    padding: 8px 16px;
+  }
+}
+
+@media (max-width: 600px) {
+  .scholarship-modal-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
 }
 
 /* ===================================================================
@@ -6493,6 +6564,104 @@ body:has(.modal-backdrop.open) .preview-mode-dock {
   width: 100%;
 }
 
+.admin-dashboard .admin-scholarship-pane > .admin-scholarship-toolbar {
+  display: flex;
+  width: 100%;
+  align-items: center !important;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.admin-scholarship-searchbox {
+  position: relative;
+  flex: 1 1 420px;
+  min-width: 260px;
+}
+
+.admin-scholarship-searchbox .form-input-light {
+  min-height: 42px;
+}
+
+.admin-scholarship-toolbar-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-scholarship-toolbar-actions {
+  margin-left: auto;
+}
+
+.admin-scholarship-filter-wrap {
+  position: relative;
+}
+
+.admin-scholarship-filter-button {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.admin-scholarship-filter-count {
+  display: inline-flex;
+  min-width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--math-green);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.admin-scholarship-filter-popover {
+  position: absolute;
+  z-index: 1200;
+  top: calc(100% + 8px);
+  right: 0;
+  display: flex;
+  width: min(320px, calc(100vw - 32px));
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
+  background: var(--surface-white);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
+}
+
+.admin-scholarship-filter-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-scholarship-filter-section > strong {
+  color: var(--navy-900);
+  font-size: 0.9rem;
+}
+
+.admin-scholarship-filter-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text-main);
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.admin-scholarship-filter-option input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--math-green);
+}
+
 .admin-dashboard .admin-scholarship-pane > div:first-child {
   width: 100%;
   align-items: flex-start !important;
@@ -6559,6 +6728,29 @@ body:has(.modal-backdrop.open) .preview-mode-dock {
 
 .admin-dashboard .admin-tab-pane .btn:active {
   transform: scale(0.97);
+}
+
+@media (max-width: 960px) {
+  .admin-dashboard .admin-scholarship-pane > .admin-scholarship-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .admin-scholarship-searchbox {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .admin-scholarship-toolbar-actions {
+    width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 560px) {
+  .admin-scholarship-toolbar-actions {
+    justify-content: flex-end;
+  }
 }
 
 .admin-dashboard .admin-sch-box:hover,
@@ -6769,48 +6961,47 @@ body:has(.modal-backdrop.open) .preview-mode-dock {
   line-height: 1.3;
 }
 
-.admin-applications-minimal .application-filters-minimal > div {
-  min-width: 0 !important;
-  width: auto !important;
-  max-width: none !important;
-  flex: 1 1 0 !important;
-}
-
 .admin-applications-minimal .application-filters-minimal .application-filter-search {
-  flex: 2 1 0 !important;
+  flex: 1 1 260px !important;
 }
 
-.admin-applications-minimal .application-filters-minimal .application-filter-scope,
-.admin-applications-minimal .application-filters-minimal .application-filter-scholarship,
-.admin-applications-minimal .application-filters-minimal .application-filter-year,
-.admin-applications-minimal .application-filters-minimal .application-filter-round {
-  min-width: 0 !important;
-  max-width: none !important;
-  flex: 1 1 0 !important;
+.admin-applications-minimal .application-filters-minimal .application-filter-popover-wrap {
+  flex: 0 0 auto !important;
+  width: auto !important;
 }
 
 .admin-applications-minimal .application-filters-minimal .application-filter-scholarship {
-  flex: 1.4 1 0 !important;
+  flex: 0 1 280px;
+  min-width: 190px;
+  max-width: 320px;
 }
 
-.admin-applications-minimal .application-filters-minimal .application-filter-reset {
-  flex: 0 0 auto;
+.admin-applications-minimal .application-filters-minimal .application-filter-scholarship select {
+  width: 100%;
+  min-height: 42px;
+  border-radius: 8px;
+  font-size: 0.86rem;
+  cursor: pointer;
 }
 
 .admin-applications-minimal .application-filters-minimal .application-filter-search input {
   padding-right: 12px !important;
 }
 
-.admin-applications-minimal .application-filters-minimal .application-filter-scope select,
-.admin-applications-minimal .application-filters-minimal .application-filter-scholarship select,
-.admin-applications-minimal .application-filters-minimal .application-filter-year select,
-.admin-applications-minimal .application-filters-minimal .application-filter-round select {
-  width: 100% !important;
-  min-width: 0 !important;
-  max-width: 100%;
+.admin-scholarship-filter-popover.application-filter-popover {
+  width: min(380px, calc(100vw - 32px));
+  max-height: min(72vh, 620px);
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: 0;
+}
+
+.application-filter-popover-content {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  padding: 16px;
 }
 
 @media (max-width: 768px) {
@@ -6822,12 +7013,13 @@ body:has(.modal-backdrop.open) .preview-mode-dock {
     flex: 1 1 100% !important;
   }
 
-  .admin-applications-minimal .application-filters-minimal .application-filter-scope,
-  .admin-applications-minimal .application-filters-minimal .application-filter-scholarship,
-  .admin-applications-minimal .application-filters-minimal .application-filter-year,
-  .admin-applications-minimal .application-filters-minimal .application-filter-round {
-    flex: 1 1 calc(50% - 8px) !important;
-    max-width: none !important;
+  .admin-applications-minimal .application-filters-minimal .application-filter-popover-wrap {
+    margin-left: auto;
+  }
+
+  .admin-applications-minimal .application-filters-minimal .application-filter-scholarship {
+    flex: 1 1 220px;
+    max-width: none;
   }
 }
 

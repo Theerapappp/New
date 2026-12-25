@@ -11,6 +11,7 @@ import {
   Clock, 
   CheckCircle2, 
   Search,
+  Filter,
   Calendar,
   Plus,
   Eye,
@@ -61,6 +62,9 @@ const toNumberOrZero = (value: unknown): number => {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
 };
+
+const toggleFilterSelection = <T,>(selected: T[], value: T): T[] =>
+  selected.includes(value) ? selected.filter(item => item !== value) : [...selected, value];
 
 type AdminTab = 'applications' | 'scholarships' | 'news' | 'faq' | 'downloads' | 'ratings' | 'email' | 'accounts';
 type PrintListField = 'fullName' | 'studentId' | 'year' | 'scholarshipName';
@@ -141,10 +145,31 @@ export const AdminSection: React.FC = () => {
   // Application Filter & Review states
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
-  const [filterType, setFilterType] = useState<string>('all');
-  const [filterStudentYear, setFilterStudentYear] = useState<string>('all');
-  const [filterRound, setFilterRound] = useState<string>('all');
-  const [filterScope, setFilterScope] = useState<'all' | 'internal' | 'external'>('all');
+  const [filterType, setFilterType] = useState('all');
+  const [filterStudentYear, setFilterStudentYear] = useState<string[]>([]);
+  const [filterRound, setFilterRound] = useState<string[]>([]);
+  const [filterScope, setFilterScope] = useState<Array<'internal' | 'external'>>([]);
+  const [isApplicationFilterOpen, setIsApplicationFilterOpen] = useState(false);
+  const applicationFilterRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isApplicationFilterOpen) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (event.target instanceof Node && !applicationFilterRef.current?.contains(event.target)) {
+        setIsApplicationFilterOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsApplicationFilterOpen(false);
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isApplicationFilterOpen]);
   const [selectedApp, setSelectedApp] = useState<Application | null>(null);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
@@ -199,6 +224,14 @@ export const AdminSection: React.FC = () => {
   const [schTitle, setSchTitle] = useState('');
   const [schAmount, setSchAmount] = useState('25,000 บาท/ภาคการศึกษา');
   const [scholarshipSearchTerm, setScholarshipSearchTerm] = useState('');
+  const [scholarshipFilters, setScholarshipFilters] = useState({
+    internal: false,
+    external: false,
+    open: false,
+    closed: false
+  });
+  const [isScholarshipFilterOpen, setIsScholarshipFilterOpen] = useState(false);
+  const scholarshipFilterRef = useRef<HTMLDivElement>(null);
   // ช่องตัวเลขยอมให้ว่างระหว่างพิมพ์ ('' = ยังไม่ได้กรอก) ตรวจตอนกดบันทึก
   const [schSlots, setSchSlots] = useState<number | ''>(5);
   const [schMinGPAX, setSchMinGPAX] = useState<number | ''>(2.75);
@@ -222,6 +255,26 @@ export const AdminSection: React.FC = () => {
   const [schPdfName, setSchPdfName] = useState<string | undefined>(undefined);
   const [schPdfFile, setSchPdfFile] = useState<File | null>(null);
   const [isSavingScholarshipPdf, setIsSavingScholarshipPdf] = useState(false);
+
+  useEffect(() => {
+    if (!isScholarshipFilterOpen) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (event.target instanceof Node && !scholarshipFilterRef.current?.contains(event.target)) {
+        setIsScholarshipFilterOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsScholarshipFilterOpen(false);
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isScholarshipFilterOpen]);
 
   // Announcement Modal states
   const [isAnnModalOpen, setIsAnnModalOpen] = useState(false);
@@ -338,7 +391,9 @@ export const AdminSection: React.FC = () => {
 
   // ใบสมัครในรอบที่เลือก (ใช้นับตัวเลขบนปุ่มสถานะ)
   const roundScopedApps = useMemo(
-    () => (filterRound === 'all' ? applications : applications.filter(app => getApplicationRoundKey(app) === filterRound)),
+    () => (filterRound.length === 0
+      ? applications
+      : applications.filter(app => filterRound.includes(getApplicationRoundKey(app)))),
     [applications, filterRound]
   );
 
@@ -353,25 +408,7 @@ export const AdminSection: React.FC = () => {
     return [...counts.entries()].sort(([yearA], [yearB]) => yearB.localeCompare(yearA, undefined, { numeric: true }));
   }, [applications]);
 
-  const filteredScholarshipsForSelect = useMemo(() => {
-    if (filterScope === 'internal') {
-      return scholarships.filter(s => s.scope === 'internal');
-    }
-    if (filterScope === 'external') {
-      return scholarships.filter(s => s.scope === 'external');
-    }
-    return scholarships;
-  }, [scholarships, filterScope]);
-
-  const handleScopeChange = (newScope: 'all' | 'internal' | 'external') => {
-    setFilterScope(newScope);
-    if (newScope !== 'all' && filterType !== 'all') {
-      const selectedSch = scholarships.find(s => s.id === filterType);
-      if (selectedSch && selectedSch.scope !== newScope) {
-        setFilterType('all');
-      }
-    }
-  };
+  const activeApplicationFilterCount = filterScope.length + filterStudentYear.length + filterRound.length;
 
   const applicationRecommendations = useMemo(
     () => buildApplicationRecommendations(applications, scholarships),
@@ -387,10 +424,10 @@ export const AdminSection: React.FC = () => {
       app.scholarshipName.toLowerCase().includes(searchTerm.toLowerCase());
 
     const matchesStatus = filterStatus === 'all' || app.status === filterStatus;
-    const matchesScope = checkAppMatchesScope(app, filterScope);
-    const matchesType = checkAppMatchesType(app, filterType);
-    const matchesStudentYear = filterStudentYear === 'all' || app.year === filterStudentYear;
-    const matchesRound = filterRound === 'all' || getApplicationRoundKey(app) === filterRound;
+    const matchesScope = filterScope.length === 0 || filterScope.some(scope => checkAppMatchesScope(app, scope));
+    const matchesType = filterType === 'all' || checkAppMatchesType(app, filterType);
+    const matchesStudentYear = filterStudentYear.length === 0 || filterStudentYear.includes(app.year);
+    const matchesRound = filterRound.length === 0 || filterRound.includes(getApplicationRoundKey(app));
 
     return matchesSearch && matchesStatus && matchesScope && matchesType && matchesStudentYear && matchesRound;
   });
@@ -446,15 +483,19 @@ export const AdminSection: React.FC = () => {
   const printListConditions = [
     selectedAppIds.size > 0
       ? `เลือกเฉพาะรายชื่อ (${printListApps.length} คน)`
-      : filterScope !== 'all'
-        ? `ประเภท: ${filterScope === 'internal' ? 'ทุนภายใน' : 'ทุนภายนอก'}`
+      : filterScope.length > 0
+        ? `ประเภท: ${filterScope.map(scope => scope === 'internal' ? 'ทุนภายใน' : 'ทุนภายนอก').join(', ')}`
         : null,
-    selectedAppIds.size === 0 && filterType === 'all' ? 'ทุนการศึกษาทั้งหมด' : null,
+    filterType !== 'all'
+      ? `ทุน: ${getFilterTypeLabel(filterType)}`
+      : selectedAppIds.size === 0 ? 'ทุนการศึกษาทั้งหมด' : null,
+    filterStudentYear.length > 0 ? `ชั้นปี: ${filterStudentYear.join(', ')}` : null,
+    filterRound.length > 0 ? `รอบ: ${filterRound.map(formatRoundKey).join(', ')}` : null,
     filterStatus !== 'all' ? `สถานะ: ${filterStatus}` : 'ทุกสถานะ'
   ].filter((condition): condition is string => Boolean(condition)).join(' | ');
   const printListColumns = PRINT_LIST_FIELDS.filter(field => (
     !(field.key === 'scholarshipName' && filterType !== 'all')
-    && !(field.key === 'year' && filterStudentYear !== 'all')
+    && !(field.key === 'year' && filterStudentYear.length === 1)
   ));
 
   const handleToggleApp = (trackingId: string) => {
@@ -2004,165 +2045,104 @@ export const AdminSection: React.FC = () => {
                 />
               </div>
 
-              {/* Combobox: ประเภททุน (ทุนภายใน / ทุนภายนอก) */}
-              <div className="application-filter-scope" style={{ position: 'relative', minWidth: 165 }}>
-                <select
-                  value={filterScope}
-                  onChange={(e) => handleScopeChange(e.target.value as any)}
-                  className="form-input-light"
-                  style={{
-                    height: '42px',
-                    borderRadius: '8px',
-                    fontSize: '0.86rem',
-                    fontWeight: 600,
-                    color: filterScope !== 'all' ? (filterScope === 'internal' ? 'var(--math-green, #077b38)' : '#ea580c') : 'var(--navy-800, #1e293b)',
-                    background: filterScope !== 'all' ? (filterScope === 'internal' ? '#ecfdf5' : '#fff7ed') : 'var(--surface-ground, #f8fafc)',
-                    borderColor: filterScope !== 'all' ? (filterScope === 'internal' ? '#a7f3d0' : '#fed7aa') : 'var(--border-light, #e2e8f0)',
-                    paddingLeft: 12,
-                    paddingRight: 28,
-                    cursor: 'pointer',
-                    width: '100%',
-                    boxSizing: 'border-box',
-                    outline: 'none'
-                  }}
-                >
-                  <option value="all">ประเภททุน: ทั้งหมด</option>
-                  <option value="internal">ทุนภายใน ({internalAppsCount})</option>
-                  <option value="external">ทุนภายนอก ({externalAppsCount})</option>
-                </select>
-              </div>
-
-              {/* Combobox: ชื่อข้อมูลทุน (เชื่อมโยงตามประเภททุนที่เลือก) */}
-              <div className="application-filter-scholarship" style={{ position: 'relative', minWidth: 190, maxWidth: 320 }}>
-                <select
-                  value={filterType}
-                  onChange={(e) => setFilterType(e.target.value)}
-                  className="form-input-light"
-                  style={{
-                    height: '42px',
-                    borderRadius: '8px',
-                    fontSize: '0.86rem',
-                    fontWeight: 500,
-                    color: filterType !== 'all' ? '#0369a1' : 'var(--navy-800, #1e293b)',
-                    background: filterType !== 'all' ? '#e0f2fe' : 'var(--surface-ground, #f8fafc)',
-                    borderColor: filterType !== 'all' ? '#38bdf8' : 'var(--border-light, #e2e8f0)',
-                    paddingLeft: 12,
-                    paddingRight: 28,
-                    cursor: 'pointer',
-                    width: '100%',
-                    boxSizing: 'border-box',
-                    outline: 'none'
-                  }}
-                >
-                  <option value="all">
-                    {filterScope === 'internal' 
-                      ? 'ชื่อข้อมูลทุน: ทุนภายในทั้งหมด' 
-                      : filterScope === 'external' 
-                        ? 'ชื่อข้อมูลทุน: ทุนภายนอกทั้งหมด' 
-                        : 'ชื่อข้อมูลทุน: ทั้งหมด'}
-                  </option>
-                  {filteredScholarshipsForSelect.map(sch => {
-                    const count = applications.filter(a => checkAppMatchesType(a, sch.id)).length;
-                    return (
-                      <option key={sch.id} value={sch.id}>
-                        {sch.title} ({count})
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-
-              {/* Combobox: ชั้นปีของนักศึกษา */}
-              <div className="application-filter-year" style={{ position: 'relative', minWidth: 145, maxWidth: 180 }}>
-                <select
-                  value={filterStudentYear}
-                  onChange={(e) => setFilterStudentYear(e.target.value)}
-                  className="form-input-light"
-                  style={{
-                    height: '42px',
-                    borderRadius: '8px',
-                    fontSize: '0.86rem',
-                    fontWeight: filterStudentYear !== 'all' ? 600 : 500,
-                    color: filterStudentYear !== 'all' ? 'var(--math-green, #077b38)' : 'var(--navy-800, #1e293b)',
-                    background: filterStudentYear !== 'all' ? '#ecfdf5' : 'var(--surface-ground, #f8fafc)',
-                    borderColor: filterStudentYear !== 'all' ? '#a7f3d0' : 'var(--border-light, #e2e8f0)',
-                    paddingLeft: 12,
-                    paddingRight: 28,
-                    cursor: 'pointer',
-                    width: '100%',
-                    boxSizing: 'border-box',
-                    outline: 'none'
-                  }}
-                >
-                  <option value="all">ชั้นปี: ทั้งหมด</option>
-                  {studentYearCounts.map(([year, count]) => (
-                    <option key={year} value={year}>{year} ({count})</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Combobox: รอบ (ปีการศึกษา/เทอม) */}
-              <div className="application-filter-round" style={{ position: 'relative', minWidth: 160, maxWidth: 200 }}>
-                <select
-                  value={filterRound}
-                  onChange={(e) => setFilterRound(e.target.value)}
-                  className="form-input-light"
-                  aria-label="กรองตามรอบ (ปีการศึกษา/เทอม)"
-                  style={{
-                    height: '42px',
-                    borderRadius: '8px',
-                    fontSize: '0.86rem',
-                    fontWeight: filterRound !== 'all' ? 600 : 500,
-                    color: filterRound !== 'all' ? 'var(--math-green, #077b38)' : 'var(--navy-800, #1e293b)',
-                    background: filterRound !== 'all' ? '#ecfdf5' : 'var(--surface-ground, #f8fafc)',
-                    borderColor: filterRound !== 'all' ? '#a7f3d0' : 'var(--border-light, #e2e8f0)',
-                    paddingLeft: 12,
-                    paddingRight: 28,
-                    cursor: 'pointer',
-                    width: '100%',
-                    boxSizing: 'border-box',
-                    outline: 'none'
-                  }}
-                >
-                  <option value="all">รอบ: ทุกรอบ</option>
-                  {roundCounts.map(([key, count]) => (
-                    <option key={key} value={key}>รอบ {formatRoundKey(key)} ({count})</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Reset filter button if any active */}
-              {(filterType !== 'all' || filterScope !== 'all' || filterStudentYear !== 'all' || filterRound !== 'all') && (
+              <div className="admin-scholarship-filter-wrap application-filter-popover-wrap" ref={applicationFilterRef}>
                 <button
                   type="button"
-                  className="application-filter-reset"
+                  className="btn btn-secondary btn-sm admin-scholarship-filter-button"
+                  aria-haspopup="dialog"
+                  aria-expanded={isApplicationFilterOpen}
+                  aria-controls="application-filter-popover"
                   onClick={() => {
-                    setFilterType('all');
-                    setFilterScope('all');
-                    setFilterStudentYear('all');
-                    setFilterRound('all');
+                    setIsApplicationFilterOpen(open => !open);
                   }}
-                  style={{
-                    height: '42px',
-                    padding: '0 12px',
-                    borderRadius: '8px',
-                    border: '1px solid #fecaca',
-                    background: '#fef2f2',
-                    color: '#dc2626',
-                    fontSize: '0.82rem',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    whiteSpace: 'nowrap',
-                    transition: 'all 0.15s ease'
-                  }}
-                  title="ล้างค่าตัวกรองประเภททุน ข้อมูลทุน และชั้นปี"
                 >
-                  ล้างตัวกรอง
+                  <Filter size={16} />
+                  ตัวกรอง
+                  {activeApplicationFilterCount > 0 && (
+                    <span className="admin-scholarship-filter-count">{activeApplicationFilterCount}</span>
+                  )}
                 </button>
-              )}
+                {isApplicationFilterOpen && (
+                  <div
+                    id="application-filter-popover"
+                    className="admin-scholarship-filter-popover application-filter-popover"
+                    role="dialog"
+                    aria-label="ตัวกรองใบสมัคร"
+                  >
+                    <div className="application-filter-popover-content">
+                      <div className="admin-scholarship-filter-section">
+                        <strong>ประเภททุน</strong>
+                        <label className="admin-scholarship-filter-option">
+                          <input
+                            type="checkbox"
+                            checked={filterScope.includes('internal')}
+                            onChange={() => setFilterScope(current => toggleFilterSelection(current, 'internal'))}
+                          />
+                          ทุนภายใน ({internalAppsCount})
+                        </label>
+                        <label className="admin-scholarship-filter-option">
+                          <input
+                            type="checkbox"
+                            checked={filterScope.includes('external')}
+                            onChange={() => setFilterScope(current => toggleFilterSelection(current, 'external'))}
+                          />
+                          ทุนภายนอก ({externalAppsCount})
+                        </label>
+                      </div>
+
+                      <div className="admin-scholarship-filter-section">
+                        <strong>ชั้นปี</strong>
+                        {studentYearCounts.map(([year, count]) => (
+                          <label key={year} className="admin-scholarship-filter-option">
+                            <input
+                              type="checkbox"
+                              checked={filterStudentYear.includes(year)}
+                              onChange={() => setFilterStudentYear(current => toggleFilterSelection(current, year))}
+                            />
+                            {year} ({count})
+                          </label>
+                        ))}
+                      </div>
+
+                      <div className="admin-scholarship-filter-section">
+                        <strong>รอบ (ปีการศึกษา/เทอม)</strong>
+                        {roundCounts.map(([key, count]) => (
+                          <label key={key} className="admin-scholarship-filter-option">
+                            <input
+                              type="checkbox"
+                              checked={filterRound.includes(key)}
+                              onChange={() => setFilterRound(current => toggleFilterSelection(current, key))}
+                            />
+                            รอบ {formatRoundKey(key)} ({count})
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="application-filter-scholarship">
+                <select
+                  className="form-input-light"
+                  aria-label="กรองตามทุนการศึกษา"
+                  value={filterType}
+                  onChange={event => setFilterType(event.target.value)}
+                >
+                  <option value="all">ชื่อทุน: ทั้งหมด</option>
+                  <optgroup label="ทุนภายใน">
+                    {scholarships.filter(sch => sch.scope === 'internal').map(sch => {
+                      const count = applications.filter(app => checkAppMatchesType(app, sch.id)).length;
+                      return <option key={sch.id} value={sch.id}>{sch.title} ({count})</option>;
+                    })}
+                  </optgroup>
+                  <optgroup label="ทุนภายนอก">
+                    {scholarships.filter(sch => sch.scope === 'external').map(sch => {
+                      const count = applications.filter(app => checkAppMatchesType(app, sch.id)).length;
+                      return <option key={sch.id} value={sch.id}>{sch.title} ({count})</option>;
+                    })}
+                  </optgroup>
+                </select>
+              </div>
             </div>
 
             {/* Filter: สถานะใบสมัคร & ปุ่มพิมพ์รายงาน (1. รายชื่อ 2. ใบสมัคร) */}
@@ -2859,7 +2839,14 @@ export const AdminSection: React.FC = () => {
         {/* TAB 2: SCHOLARSHIPS CMS */}
         {activeTab === 'scholarships' && (() => {
           const normalizedSearch = scholarshipSearchTerm.trim().toLocaleLowerCase();
+          const hasScopeFilter = scholarshipFilters.internal || scholarshipFilters.external;
+          const hasStatusFilter = scholarshipFilters.open || scholarshipFilters.closed;
           const matchingScholarships = scholarships.filter(sch => {
+            if (hasScopeFilter && !scholarshipFilters[sch.scope]) return false;
+            if (hasStatusFilter) {
+              const isOpen = sch.status !== 'closed';
+              if ((isOpen && !scholarshipFilters.open) || (!isOpen && !scholarshipFilters.closed)) return false;
+            }
             if (!normalizedSearch) return true;
             return [
               sch.title,
@@ -2872,6 +2859,9 @@ export const AdminSection: React.FC = () => {
           });
           const internalSchs = matchingScholarships.filter(s => s.scope === 'internal');
           const externalSchs = matchingScholarships.filter(s => s.scope === 'external');
+          const hasScholarshipFilters = Boolean(normalizedSearch || hasScopeFilter || hasStatusFilter);
+          const activeFilterCount = Number(scholarshipFilters.internal !== scholarshipFilters.external)
+            + Number(scholarshipFilters.open !== scholarshipFilters.closed);
 
           const renderSchCard = (sch: Scholarship) => {
             let statusBg = '#DCFCE7';
@@ -3135,8 +3125,8 @@ export const AdminSection: React.FC = () => {
 
           return (
             <div className="admin-tab-pane admin-scholarship-pane">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
-                <div style={{ position: 'relative', flex: '1 1 300px', maxWidth: 480 }}>
+              <div className="admin-scholarship-toolbar">
+                <div className="admin-scholarship-searchbox">
                   <Search
                     size={17}
                     aria-hidden="true"
@@ -3152,7 +3142,7 @@ export const AdminSection: React.FC = () => {
                     style={{ width: '100%', height: 42, paddingLeft: 40, borderRadius: 8, boxSizing: 'border-box' }}
                   />
                 </div>
-                <div style={{ flexShrink: 0 }}>
+                <div className="admin-scholarship-toolbar-actions">
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
@@ -3161,12 +3151,87 @@ export const AdminSection: React.FC = () => {
                   >
                     <Plus size={16} /> เพิ่มทุน
                   </button>
+                  <div className="admin-scholarship-filter-wrap" ref={scholarshipFilterRef}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm admin-scholarship-filter-button"
+                      aria-haspopup="dialog"
+                      aria-expanded={isScholarshipFilterOpen}
+                      aria-controls="scholarship-filter-popover"
+                      onClick={() => setIsScholarshipFilterOpen(open => !open)}
+                    >
+                      <Filter size={16} />
+                      ตัวกรอง
+                      {activeFilterCount > 0 && (
+                        <span className="admin-scholarship-filter-count">{activeFilterCount}</span>
+                      )}
+                    </button>
+                    {isScholarshipFilterOpen && (
+                      <div
+                        id="scholarship-filter-popover"
+                        className="admin-scholarship-filter-popover"
+                        role="dialog"
+                        aria-label="ตัวกรองทุนการศึกษา"
+                      >
+                        <div className="admin-scholarship-filter-section">
+                          <strong>ประเภททุน</strong>
+                          <label className="admin-scholarship-filter-option">
+                            <input
+                              type="checkbox"
+                              checked={scholarshipFilters.internal}
+                              onChange={event => setScholarshipFilters(filters => ({
+                                ...filters,
+                                internal: event.target.checked
+                              }))}
+                            />
+                            ทุนภายใน
+                          </label>
+                          <label className="admin-scholarship-filter-option">
+                            <input
+                              type="checkbox"
+                              checked={scholarshipFilters.external}
+                              onChange={event => setScholarshipFilters(filters => ({
+                                ...filters,
+                                external: event.target.checked
+                              }))}
+                            />
+                            ทุนภายนอก
+                          </label>
+                        </div>
+                        <div className="admin-scholarship-filter-section">
+                          <strong>สถานะรับสมัคร</strong>
+                          <label className="admin-scholarship-filter-option">
+                            <input
+                              type="checkbox"
+                              checked={scholarshipFilters.open}
+                              onChange={event => setScholarshipFilters(filters => ({
+                                ...filters,
+                                open: event.target.checked
+                              }))}
+                            />
+                            เปิดรับสมัคร
+                          </label>
+                          <label className="admin-scholarship-filter-option">
+                            <input
+                              type="checkbox"
+                              checked={scholarshipFilters.closed}
+                              onChange={event => setScholarshipFilters(filters => ({
+                                ...filters,
+                                closed: event.target.checked
+                              }))}
+                            />
+                            ปิดรับสมัคร
+                          </label>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
                 <div>
                   <h3 style={{ margin: 0, fontSize: '1.25rem', color: 'var(--navy-900)', fontWeight: 700 }}>
-                    รายการประกาศทุนการศึกษาทั้งหมด ({scholarships.length} ทุน)
+                    รายการประกาศทุนการศึกษา ({matchingScholarships.length} ทุน)
                   </h3>
                   {selectedScholarshipIds.length > 0 && (
                     <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
@@ -3203,6 +3268,7 @@ export const AdminSection: React.FC = () => {
               {/* 2 Layers of Scholarships like Main Page */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
                 {/* ทุนการศึกษาภายใน (Internal Scholarships) */}
+                {(!hasScopeFilter || scholarshipFilters.internal) && (
                 <div className="scope-block internal">
                   <div className="scope-block-header" style={{ alignItems: 'center', marginBottom: 16, paddingBottom: 16 }}>
                     <span className="scope-block-badge internal" style={{ margin: 0 }}>🏛️ ทุนภายใน</span>
@@ -3217,13 +3283,15 @@ export const AdminSection: React.FC = () => {
                       internalSchs.map(sch => renderSchCard(sch))
                     ) : (
                       <div style={{ gridColumn: '1 / -1', padding: '32px', textAlign: 'center', color: 'var(--text-muted)', background: 'var(--surface-ground)', borderRadius: '12px' }}>
-                        {normalizedSearch ? 'ไม่พบทุนภายในที่ตรงกับคำค้นหา' : 'ยังไม่มีประกาศทุนภายใน'}
+                        {hasScholarshipFilters ? 'ไม่พบทุนภายในที่ตรงกับตัวกรอง' : 'ยังไม่มีประกาศทุนภายใน'}
                       </div>
                     )}
                   </div>
                 </div>
+                )}
 
                 {/* ทุนการศึกษาภายนอก (External Scholarships) */}
+                {(!hasScopeFilter || scholarshipFilters.external) && (
                 <div className="scope-block external">
                   <div className="scope-block-header" style={{ alignItems: 'center', marginBottom: 16, paddingBottom: 16 }}>
                     <span className="scope-block-badge external" style={{ margin: 0 }}>🌐 ทุนภายนอก</span>
@@ -3238,11 +3306,12 @@ export const AdminSection: React.FC = () => {
                       externalSchs.map(sch => renderSchCard(sch))
                     ) : (
                       <div style={{ gridColumn: '1 / -1', padding: '32px', textAlign: 'center', color: 'var(--text-muted)', background: 'var(--surface-ground)', borderRadius: '12px' }}>
-                        {normalizedSearch ? 'ไม่พบทุนภายนอกที่ตรงกับคำค้นหา' : 'ยังไม่มีประกาศทุนภายนอก'}
+                        {hasScholarshipFilters ? 'ไม่พบทุนภายนอกที่ตรงกับตัวกรอง' : 'ยังไม่มีประกาศทุนภายนอก'}
                       </div>
                     )}
                   </div>
                 </div>
+                )}
               </div>
             </div>
           );
@@ -5063,8 +5132,8 @@ export const AdminSection: React.FC = () => {
 
       {/* MODAL: ADD / EDIT SCHOLARSHIP */}
       {isSchModalOpen && (
-        <div className="modal-backdrop open">
-          <div className="modal-card announcement-modal" style={{ maxWidth: 540 }}>
+        <div className="modal-backdrop open scholarship-modal-backdrop">
+          <div className="modal-card announcement-modal scholarship-modal">
             <div className="modal-header">
               <h3 style={{ margin: 0, fontSize: '1.25rem' }}>
                 {editingSchId
@@ -5083,8 +5152,8 @@ export const AdminSection: React.FC = () => {
             </div>
 
             <form onSubmit={handleSaveSch}>
-              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div className="scholarship-modal-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   <div className="form-group">
                     <label style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--navy-800)' }}>
                       ประเภทแหล่งทุน
@@ -5149,7 +5218,7 @@ export const AdminSection: React.FC = () => {
                   />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                <div className="scholarship-modal-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   <div className="form-group">
                     <label style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--navy-800)' }}>
                       มูลค่าทุน
@@ -5180,7 +5249,7 @@ export const AdminSection: React.FC = () => {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                <div className="scholarship-modal-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   <div className="form-group">
                     <label style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--navy-800)' }}>
                       GPAX ขั้นต่ำ
@@ -5219,7 +5288,7 @@ export const AdminSection: React.FC = () => {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                <div className="scholarship-modal-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   <div className="form-group">
                     <label style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--navy-800)' }}>
                       ปีการศึกษา (อิงตามปีปฏิทิน)
@@ -5251,7 +5320,7 @@ export const AdminSection: React.FC = () => {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                <div className="scholarship-modal-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   <div className="form-group">
                     <label style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--navy-800)' }}>
                       วันเริ่มรับสมัคร
@@ -5680,7 +5749,7 @@ export const AdminSection: React.FC = () => {
                   {/* Formal Header */}
                   <div className="list-report-header">
                     <h1>
-                      {`รายงานรายชื่อผู้สมัคร${filterType === 'all' ? 'ทุนการศึกษา' : getFilterTypeLabel(filterType)}${filterStudentYear !== 'all' ? ` ชั้นปีที่ ${filterStudentYear.replace(/^ปี\s*/, '')}` : ''}`}
+                      {`รายงานรายชื่อผู้สมัคร${filterType === 'all' ? 'ทุนการศึกษา' : getFilterTypeLabel(filterType)}${filterStudentYear.length === 1 ? ` ชั้นปีที่ ${filterStudentYear[0].replace(/^ปี\s*/, '')}` : ''}`}
                     </h1>
                     <div>ประจำปีการศึกษา 2568 ภาคการศึกษาที่ 1</div>
                   </div>
